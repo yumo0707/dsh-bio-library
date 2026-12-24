@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "title": "Nova 1.0",
+    "description": "Nova 1.0 (BioLit paper library): personal research paper library panel for researchers in DSH — taxonomy tree, PDF upload & AI classification, close-reading workspace with SSE-streamed Q&A/term explanations/translation, full-text search, citation export, glossary and projects. Bundles its own Python runtime, fast/reading model tiers, and supports optional embedding prefilter (BYOK or a local ONNX model).",
+    "detail": "docs/DETAIL.md"
+  },
+  "panel": "Nova 1.0"
+}

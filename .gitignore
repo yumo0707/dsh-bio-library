@@ -1,0 +1,20 @@
+# Bundled binary payloads: they ship inside the npm package, not in git
+/runtime/
+/vendor/runtime-1.31.1/
+/vendor/models/
+/resources/
+
+# Local data / backups / logs
+/data-dir.json
+/data/
+*.bak*
+*.tgz
+*.log
+
+# Tooling
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+Thumbs.db

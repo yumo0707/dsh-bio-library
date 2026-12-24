@@ -1,0 +1,2653 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="__INITIAL_THEME__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>精读台 · BioLit</title>
+<style id="biolit-theme">__INITIAL_THEME_CSS__</style>
+<style>
+:root {
+  /* 纸感配色：由 themes.js 注入主题色板，以下为无注入时的素宣兜底值 */
+  --bg: var(--bt-bg, #f6f4ef); --panel: var(--bt-card, #fffefb); --panel-2: var(--bt-layer, #f1eee7); --border: var(--bt-line, #e4dfd5);
+  --text: var(--bt-text, #232a35); --muted: var(--bt-muted, #6e7480); --accent: var(--bt-accent, #3b5b80); --accent-bg: var(--bt-accent-bg, #eaf0f6);
+  --warn: var(--bt-warn, #9a5b32); --warn-bg: var(--bt-warn-bg, #fbf1e8); --ok: var(--bt-ok, #3d7057); --ok-bg: var(--bt-ok-bg, #e9f3ed);
+  --warm: var(--bt-warm, #b4653a); --warm-bg: var(--bt-warm-bg, #fbf0e7);
+  /* 层级规范：字号 · 字重 · 间距 · 圆角（面积配比 60 中性 / 30 分层 / 10 强调） */
+  --t-h1: 16px; --t-h2: 14px; --t-body: 13px; --t-sub: 12px; --t-meta: 11px;
+  --w-strong: 600; --w-medium: 500; --w-regular: 400;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  --r-sm: 6px; --r-md: 9px; --r-lg: 12px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font: 13px/1.55 var(--font-sans, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif); color: var(--text); background: var(--bg); }
+body { display: flex; flex-direction: column; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.btn { border: 1px solid var(--border); background: var(--panel); border-radius: 7px; padding: 5px 11px; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.btn.primary:hover { opacity: .9; color: var(--panel); }
+.btn.small { padding: 3px 9px; font-size: 12px; }
+.btn.on { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.btn.on:hover { color: var(--panel); opacity: .92; }
+.btn:disabled { opacity: .5; cursor: default; }
+.top { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.brand { font-size: 15px; font-weight: 600; letter-spacing: .5px; white-space: nowrap; }
+.brand span { color: var(--accent); }
+.paper-title { font-weight: 600; font-size: 13px; flex: 1; min-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { color: var(--muted); font-size: 12px; }
+.top-right { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+select, input[type=text], input[type=number], textarea {
+  border: 1px solid var(--border); background: var(--panel); border-radius: 7px; padding: 5px 8px; outline: none;
+}
+select:focus, input:focus, textarea:focus { border-color: var(--accent); }
+/* 阅读状态 5 级渐变小球：灰 → 浅蓝 → 蓝 → 青绿 → 绿 */
+.status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; transition: background .25s, box-shadow .25s, transform .2s; }
+.status-dot.lv0 { background:#94a3b8; box-shadow:0 0 0 2px rgba(148,163,184,.18); }
+.status-dot.lv1 { background:#60a5fa; box-shadow:0 0 0 2px rgba(96,165,250,.18); }
+.status-dot.lv2 { background:#3b82f6; box-shadow:0 0 0 2px rgba(59,130,246,.20); }
+.status-dot.lv3 { background:#14b8a6; box-shadow:0 0 0 2px rgba(20,184,166,.20); }
+.status-dot.lv4 { background:#16a34a; box-shadow:0 0 0 2px rgba(22,163,74,.22); }
+.status-dot.saving { animation: bib-dot-pulse .75s ease-in-out infinite; }
+.status-dot.error { background:#ef4444 !important; box-shadow:0 0 0 2px rgba(239,68,68,.20) !important; }
+@keyframes bib-dot-pulse { 50% { opacity:.35; transform:scale(.8); } }
+.work { display: flex; flex: 1; min-height: 0; }
+.banner { flex: none; }
+.left { width: 56%; min-width: 28%; display: flex; flex-direction: column; border-right: 1px solid var(--border); background: var(--panel-2); }
+.left-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.left-bar .spacer { flex: 1; }
+.page-box { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.page-box input { width: 54px; text-align: center; padding: 3px 5px; }
+.pdf-scroll { flex: 1; overflow: auto; background: var(--bt-pdf-bg, #e8ebf0); position: relative; scrollbar-gutter: stable; overflow-anchor: none; }
+.pdf-scroll.ctrl-held, .pdf-scroll.pan-mode { cursor: grab; }
+.pdf-scroll.panning { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.pdf-scroll.panning .text-layer, .pdf-scroll.pan-mode .text-layer,
+.pdf-scroll.panning .text-layer span, .pdf-scroll.pan-mode .text-layer span,
+.pdf-scroll.panning .text-layer br, .pdf-scroll.pan-mode .text-layer br { user-select: none; -webkit-user-select: none; }
+.pdf-viewport { position: relative; width: 100%; transform-origin: 0 0; will-change: transform; }
+.pdf-viewport.animating { transition: transform .52s cubic-bezier(.22,.82,.24,1); }
+.pdf-page { position: relative; margin: 0 auto 14px; background: #fff; box-shadow: 0 2px 10px rgba(15,23,42,.10); }
+.pdf-page:first-child { margin-top: 12px; }
+.pdf-stage { position: relative; transform-origin: 0 0; will-change: transform; }
+.pdf-stage canvas { display: block; }
+.para-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.para-hit { position: absolute; border-radius: 2px; pointer-events: none;
+  transition: background .15s ease, border-color .15s ease; }
+/* 段落提示用左侧留白的细引导线，与正文保持距离，不铺整段底色，避免盖过句内选区 */
+.para-hit.hover { background: transparent; }
+.para-hit.focused { background: rgba(37,99,235,.028); }
+.para-hit.hover::before, .para-hit.focused::before {
+  content: ''; position: absolute; top: 2px; bottom: 2px;
+  left: calc(-1 * var(--guide-gap, 10px)); width: 2px; border-radius: 2px;
+  background: rgba(37,99,235,.26);
+  transition: background .15s ease, width .15s ease;
+}
+.para-hit.focused::before { width: 3px; background: var(--accent); }
+/* pdf.js 文本层：透明字符叠加在 canvas 上，支持逐字选择与复制 */
+/* 容器本身不可选：光标越过行末句点落到 span 右边几像素空隙时，
+   浏览器不会回退到容器里按内部 DOM 偏移跳选到上一段 */
+.text-layer { position: absolute; inset: 0; overflow: hidden; z-index: 3;
+  line-height: 1; -webkit-text-size-adjust: none; transform-origin: 0 0;
+  user-select: none; -webkit-user-select: none; caret-color: transparent; }
+.text-layer span, .text-layer br { color: transparent; position: absolute;
+  white-space: pre; cursor: text; transform-origin: 0% 0%; }
+/* 行末透明命中区稍向右延伸，保证句点始终属于本行 span；br 保留换行空格 */
+.text-layer span[role="presentation"] { user-select: text; -webkit-user-select: text; padding-right: .12em; }
+.text-layer br { user-select: text; -webkit-user-select: text; }
+/* 选区用暖色荧光笔，与冷色段落引导线区分，划中哪一句一眼可见 */
+.text-layer ::selection, .text-layer span::selection { background: rgba(250,196,46,.52); color: transparent; }
+@media (prefers-color-scheme: dark) {
+  .text-layer ::selection, .text-layer span::selection { background: rgba(251,191,36,.40); }
+}
+.text-layer .endOfContent { display: block; position: absolute; inset: 100% 0 0 0;
+  z-index: -1; cursor: default; user-select: none; }
+/* 跨页拖选时只让起拖那一页的文本层可选，防止浏览器按 DOM 顺序把中间整页文字串选进来 */
+.pdf-scroll.select-lock .text-layer,
+.pdf-scroll.select-lock .text-layer span,
+.pdf-scroll.select-lock .text-layer br { user-select: none !important; -webkit-user-select: none !important; }
+.pdf-scroll.select-lock .text-layer.pdf-selecting,
+.pdf-scroll.select-lock .text-layer.pdf-selecting span[role="presentation"],
+.pdf-scroll.select-lock .text-layer.pdf-selecting br { user-select: text !important; -webkit-user-select: text !important; }
+.pdf-tip { font-size: 11px; color: var(--muted); }
+.pdf-focus-bar { display: none; position: absolute; right: 14px; bottom: 14px; z-index: 5;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 9px;
+  padding: 6px 10px; box-shadow: 0 4px 18px rgba(15,23,42,.14);
+  backdrop-filter: blur(8px); font-size: 12px; align-items: center; gap: 8px; }
+.pdf-focus-bar.show { display: flex; }
+.splitter { width: 5px; cursor: col-resize; background: var(--border); flex: none; }
+.splitter:hover { background: var(--accent); }
+.right { flex: 1; min-width: 280px; display: flex; flex-direction: column; background: var(--panel); }
+.tabs { display: flex; gap: 2px; padding: 6px 10px 0; border-bottom: 1px solid var(--border); background: var(--panel); }
+.tab { border: 1px solid transparent; border-bottom: 0; background: transparent; border-radius: 7px 7px 0 0; padding: 6px 13px; color: var(--muted); }
+.tab.active { color: var(--accent); border-color: var(--border); background: var(--panel); font-weight: 600; margin-bottom: -1px; }
+.pane { flex: 1; overflow: auto; padding: 14px 16px 40px; display: none; }
+.pane.active { display: block; }
+.hint { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+.field { margin-bottom: 11px; }
+.field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 500; }
+.field textarea { width: 100%; min-height: 62px; resize: vertical; line-height: 1.5; }
+.section-title { font-size: 13px; font-weight: 600; margin: 16px 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.card { border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; margin-bottom: 9px; background: var(--panel); }
+.card.click { cursor: pointer; }
+.card.click:hover { border-color: var(--accent); }
+.card-head { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 4px; }
+.card-meta { color: var(--muted); font-size: 11px; }
+.badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); }
+.badge.high { color: var(--ok); background: var(--ok-bg); border-color: var(--ok); }
+.badge.medium { color: var(--warn); background: var(--warn-bg); border-color: var(--warn); }
+.badge.low { color: var(--muted); }
+.badge.clickable { font-family: inherit; cursor: pointer; }
+.badge.clickable:hover { filter: brightness(.96); box-shadow: 0 0 0 2px rgba(128,128,128,.14); }
+.worth-reset-btn { font-family: inherit; font-size: 11px; padding: 1px 6px; border: none; background: transparent; color: var(--muted); cursor: pointer; text-decoration: underline; }
+.worth-reset-btn:hover { color: var(--accent); }
+.cite { border: 0; background: var(--accent-bg); color: var(--accent); border-radius: 4px; padding: 0 5px; font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
+.cite:hover { text-decoration: underline; }
+.answer { white-space: pre-wrap; line-height: 1.75; }
+.quote-box { border-left: 3px solid var(--accent); background: var(--panel-2); padding: 8px 10px; border-radius: 0 7px 7px 0; margin: 8px 0; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.chip { border: 1px solid var(--border); background: var(--panel-2); border-radius: 999px; padding: 2px 9px; font-size: 11px; color: var(--muted); }
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.ask-box { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+.ask-box textarea { width: 100%; min-height: 64px; box-sizing: border-box; line-height: 1.55; resize: none; overflow-y: auto; }
+.ask-box #askExcerpt { min-height: 54px; }
+.excerpt-form { border: 1px solid var(--border); border-radius: 9px; padding: 10px; background: var(--panel-2); margin-bottom: 12px; }
+.excerpt-form input[type=number] { width: 70px; }
+.excerpt-form textarea { width: 100%; margin-top: 6px; min-height: 52px; }
+.excerpt-form input[type=text] { width: 100%; margin-top: 6px; }
+.auto-tr-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; font-weight: 500; }
+.auto-tr-toggle input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; }
+.sel-fill-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 5px 12px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 12px; }
+.sel-fill-bar .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-source { font-size: 12px; color: var(--muted); line-height: 1.55; margin-bottom: 8px;
+  padding: 2px 0 8px 10px; border-left: 3px solid rgba(250,196,46,.8);
+  border-bottom: 1px dashed var(--border); white-space: pre-wrap; word-break: break-word; }
+.tr-source.note-pair { max-height: 170px; overflow-y: auto; }
+.tr-source-label { font-size: 10px; letter-spacing: .3px; margin-bottom: 4px; opacity: .8; }
+.tr-dot { width: 7px; height: 7px; border-radius: 50%; background: #f5b72e;
+  display: inline-block; margin-right: 5px; vertical-align: 1px; }
+.tr-dot.busy { background: var(--warn); animation: trPulse 1.1s ease-in-out infinite; }
+@keyframes trPulse { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
+.copy-toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(8px);
+  background: var(--text); color: var(--panel); padding: 7px 15px; border-radius: 999px;
+  font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease;
+  z-index: 30; box-shadow: 0 4px 16px rgba(15,23,42,.18); }
+.copy-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.banner { padding: 10px 14px; background: var(--warn-bg); color: var(--warn); font-size: 13px; display: none; }
+.banner.show { display: block; }
+/* 极细进度条：贴在最上沿，不占布局、不挤压正文；按阶段推进而非无限流光 */
+.progress { position: fixed; left: 0; right: 0; top: 0; height: 2px; display: none; pointer-events: none; z-index: 80; }
+.progress.show { display: block; }
+/* 进度状态条：内联在顶栏下方，绝不浮层遮挡上方菜单；完成后自动收起 */
+.progress-strip { display: none; flex: none; justify-content: flex-end; padding: 4px 14px;
+  background: var(--panel-2); border-bottom: 1px solid var(--border); }
+.progress-strip.show { display: flex; }
+.progress-head { display: none; align-items: center; gap: 7px;
+  padding: 3px 11px; border-radius: 999px; background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); box-shadow: 0 1px 4px rgba(15, 23, 42, .06);
+  font-size: 11px; line-height: 1.45; pointer-events: none; }
+.progress-strip.show .progress-head { display: inline-flex; }
+.progress-head .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+.progress-strip.done .progress-head .dot { background: var(--ok); }
+.progress-strip.error .progress-head .dot { background: var(--warn); }
+#progressPct { color: var(--muted); font-variant-numeric: tabular-nums; }
+.progress-track { height: 2px; background: rgba(128, 128, 128, .18); overflow: hidden; }
+.progress-bar { height: 100%; width: 0; background: var(--accent); border-radius: 0 999px 999px 0;
+  transition: width .35s ease, background-color .25s ease; }
+.progress-bar.done { background: var(--ok); }
+.progress-bar.error { background: var(--warn); }
+.empty { color: var(--muted); font-size: 12px; padding: 18px 4px; text-align: center; }
+/* 菜单隐藏 */
+.work.menu-hidden .splitter, .work.menu-hidden .right { display: none; }
+.work.menu-hidden .left { width: 100%; border-right: 0; }
+.kv { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.kv strong { color: var(--text); font-weight: 500; }
+ul.points { margin: 6px 0 0; padding-left: 18px; }
+ul.points li { margin-bottom: 4px; }
+.pdf-page.cite-flash { animation: citeFlash 1.5s ease-out; }
+@keyframes citeFlash { 0%,100% { box-shadow: 0 0 0 0 transparent; } 20%,60% { box-shadow: 0 0 0 3px var(--accent); } }
+/* 翻译页：分区留白、层次清晰，固定译文收在下方 */
+#pane-translate { padding: 18px 18px 48px; }
+#pane-translate .hint { margin: 0 0 20px; line-height: 1.7; }
+#pane-translate .section-title { margin: 0 0 12px; padding: 0 0 8px; font-size: 13px; }
+#pane-translate .tr-block { margin-bottom: 22px; }
+#pane-translate #autoTrBar { margin-bottom: 12px; gap: 10px; }
+#pane-translate #trInput { width: 100%; min-height: 96px; line-height: 1.6; resize: vertical; }
+#pane-translate .tr-actions { margin-top: 0; margin-left: auto; gap: 9px; }
+#pane-translate #trOut .card { margin: 0; padding: 14px 15px; }
+#pane-translate .card-head { margin-bottom: 11px; gap: 9px; }
+#pane-translate .tr-pinned { margin-top: 30px; padding-top: 20px; border-top: 1px solid var(--border); }
+#pane-translate #pinnedList .card { margin-bottom: 13px; padding: 13px 15px; }
+#pane-translate #pinnedList .tr-source { margin-bottom: 12px; padding-bottom: 11px; line-height: 1.6; }
+#pane-translate #pinnedList .empty { padding: 20px 8px; }
+#pane-translate .btn.small { padding: 4px 10px; }
+/* 我的笔记：译文对照卡片也可编辑标题 / 原文 / 译文 */
+#pane-notes .note-pair-edit { width: 100%; border: 0; background: transparent; padding: 0;
+  font-size: 12px; line-height: 1.6; color: var(--muted); resize: vertical; min-height: 48px; }
+#pane-notes .note-pair-edit:focus { border: 0; outline: none; }
+#pane-notes .note-trans-edit { width: 100%; min-height: 68px; margin-top: 10px; line-height: 1.7; }
+#pane-notes .note-title { font-weight: 600; }
+#pane-notes #customNotes .card { margin-bottom: 12px; padding: 12px 14px; }
+#pane-notes #customNotes .card-head { margin-bottom: 10px; }
+/* 划选操作条停靠在左侧阅读区底部，不覆盖正文上下文 */
+.sel-bar { display: none; align-items: center; gap: 6px; flex: none;
+  padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--border); }
+.sel-bar.show { display: flex; }
+.sel-bar button { border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+  border-radius: 6px; padding: 4px 10px; font-size: 11px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.sel-bar button:hover { border-color: var(--accent); color: var(--accent); }
+.sel-bar button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.sel-bar .sel-meta { margin-left: auto; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gloss-row { display: block; padding: 0; border-bottom: 1px dashed var(--border); font-size: 12px; }
+.gloss-head { display: flex; gap: 8px; align-items: flex-start; padding: 9px 6px; cursor: pointer; border-radius: 6px; }
+.gloss-head:hover { background: var(--panel-2); }
+.gloss-abbr { font-weight: 600; color: var(--accent); min-width: 68px; font-family: ui-monospace, Consolas, monospace; }
+.gloss-full { flex: 1; color: var(--text); line-height: 1.5; }
+.gloss-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.gloss-caret { color: var(--muted); font-size: 11px; padding-top: 2px; transition: transform .18s ease; flex: none; }
+.gloss-row.open .gloss-caret { transform: rotate(90deg); color: var(--accent); }
+.gloss-detail { display: none; margin: 0 6px 10px 76px; padding: 10px 12px; background: var(--panel-2);
+  border-left: 3px solid var(--accent); border-radius: 0 7px 7px 0; font-size: 12px; line-height: 1.7; }
+.gloss-row.open .gloss-detail { display: block; }
+.gloss-detail .answer { white-space: pre-wrap; }
+.term-hint { margin-top: 8px; padding: 7px 10px; border-radius: 6px; background: var(--accent-bg); color: var(--accent); font-size: 12px; }
+
+/* ===== beta.10 精读台六页签统一美化（纯本地 CSS + 内联 SVG，无外链） ===== */
+.top { position: relative; }
+.top::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 32%, transparent 100%); opacity: .9; pointer-events: none; }
+.brand { display: inline-flex; align-items: center; gap: 7px; }
+.brand-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  padding: 3px; border-radius: 6px; background: var(--accent-bg); border: 1px solid var(--border); color: var(--accent); flex: none; }
+.brand-badge svg { width: 100%; height: 100%; }
+.tabs { gap: 4px; padding: 6px 12px 0; }
+.tab { position: relative; border-radius: 7px 7px 0 0; transition: color .15s ease, background .15s ease; }
+.tab:hover { color: var(--text); background: var(--panel-2); }
+.tab.active { background: var(--panel); font-weight: 600; }
+.tab.active::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px;
+  border-radius: 2px; background: var(--accent); }
+.tab span { display: inline-block; margin-left: 3px; padding: 0 6px; border-radius: 999px;
+  background: var(--panel-2); color: var(--muted); font-size: 11px; font-weight: 400; }
+.tab.active span { background: var(--accent-bg); color: var(--accent); }
+.hint { font-size: 12px; line-height: 1.6; padding: 7px 10px; border-radius: 7px; background: var(--panel-2); margin-bottom: 10px; }
+#pane-translate .hint { margin: 0 0 16px; }
+.section-title { display: flex; align-items: center; gap: 8px; position: relative; padding-left: 9px; }
+.section-title::before { content: ''; position: absolute; left: 0; top: 2px; bottom: 7px; width: 3px;
+  border-radius: 2px; background: var(--accent); }
+#pane-translate .section-title { padding: 0 0 8px 9px; }
+.card { position: relative; overflow: hidden; transition: border-color .16s ease, transform .16s ease, box-shadow .16s ease; }
+.card:hover { border-color: var(--accent); }
+#pane-excerpts #excerptList .card:hover, #pane-ai #summaryOut .card:hover,
+#pane-translate #trOut .card:hover, #pane-translate #pinnedList .card:hover,
+#pane-related #relatedList .card:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(15,23,42,.06); }
+#pane-excerpts #excerptList .card::before, #pane-ai #summaryOut .card::before,
+#pane-ai #askOut .card::before, #pane-translate #trOut .card::before,
+#pane-translate #pinnedList .card::before, #pane-related #relatedList .card::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+#pane-excerpts #excerptList .card::before { background: var(--warn); }
+#pane-ai #summaryOut .card::before, #pane-translate #pinnedList .card::before { background: var(--ok); }
+.badge { padding: 2px 8px; font-weight: 500; }
+#pane-excerpts .badge { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+.quote-box { border-left: 3px solid var(--warn); background: var(--warn-bg); }
+.cite { border-radius: 5px; padding: 1px 6px; }
+.kv { padding: 6px 0; border-bottom: 1px dashed var(--border); }
+.kv:last-of-type { border-bottom: 0; }
+.kv strong { color: var(--accent); font-weight: 600; }
+.chip { transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.chip:hover { background: var(--accent-bg); }
+.empty { padding: 24px 12px; border: 1px dashed var(--border); border-radius: 9px; background: var(--panel-2); }
+.sel-fill-bar { transition: background .16s ease; }
+.sel-fill-bar.has-target { background: var(--accent-bg); }
+.sel-fill-bar.has-target .meta { color: var(--accent); }
+.sel-fill-bar input[type=checkbox] { accent-color: var(--accent); }
+.btn { transition: background .14s ease, border-color .14s ease, color .14s ease, transform .14s ease; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn.primary { box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+/* 结构化笔记：编号卡片 + 状态胶囊 + 语义色条 */
+#pane-notes { counter-reset: note-field; }
+#pane-notes .field { counter-increment: note-field; position: relative; margin-bottom: 10px;
+  padding: 9px 11px 7px 13px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel);
+  transition: border-color .16s ease, box-shadow .16s ease; }
+#pane-notes .field::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  border-radius: 9px 0 0 9px; background: var(--accent); opacity: .85; }
+#pane-notes .field[data-struct="data"]::before, #pane-notes .field[data-struct="limitations"]::before { background: var(--warn); }
+#pane-notes .field[data-struct="conclusion"]::before, #pane-notes .field[data-struct="use"]::before { background: var(--ok); }
+#pane-notes .field label { display: flex; align-items: center; gap: 7px; margin-bottom: 5px;
+  font-size: 12px; font-weight: 600; color: var(--text); }
+#pane-notes .field label::before { content: counter(note-field, decimal-leading-zero);
+  font-family: ui-monospace, Consolas, monospace; font-size: 11px; font-weight: 400; color: var(--accent); }
+#pane-notes .field label::after { content: '待补充'; margin-left: auto; font-size: 11px; font-weight: 400;
+  padding: 0 7px; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
+#pane-notes .field:has(textarea:not(:placeholder-shown)) label::after { content: '已填写'; background: var(--ok-bg); color: var(--ok); }
+#pane-notes .field textarea { border: 0; background: transparent; padding: 4px 2px; min-height: 56px; }
+#pane-notes .field textarea:focus { border: 0; box-shadow: none; }
+#pane-notes .field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
+#pane-notes .field:focus-within::before { opacity: 1; }
+#pane-notes .field-cites { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+#pane-notes .field-cites:empty { display: none; }
+#pane-notes .cite-chip { border: 1px solid var(--border); background: var(--accent-bg); color: var(--accent);
+  border-radius: 999px; padding: 1px 8px; font-size: 11px; font-family: ui-monospace, Consolas, monospace;
+  cursor: pointer; line-height: 1.5; }
+#pane-notes .cite-chip:hover { border-color: var(--accent); background: var(--panel); }
+#pane-notes .field textarea { padding-bottom: 2px; }
+#pane-notes #btnAddNote { display: none; }
+/* 翻译与术语：区块层次 */
+#pane-translate .excerpt-form, #pane-translate .tr-block, #pane-excerpts .excerpt-form {
+  border-radius: 9px; background: var(--panel); }
+#pane-ai .ask-box { border: 1px solid var(--border); border-radius: 9px; padding: 11px 12px; background: var(--panel-2); }
+#pane-ai .ask-box textarea, #pane-ai .ask-box select { background: var(--panel); }
+#pane-ai .ask-box textarea:focus { box-shadow: 0 0 0 2px var(--accent-bg); }
+.gloss-row { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 7px;
+  background: var(--panel); overflow: hidden; transition: border-color .15s ease; }
+.gloss-row:hover, .gloss-row.open { border-color: var(--accent); }
+.gloss-head { padding: 8px 9px; }
+.gloss-abbr { background: var(--accent-bg); border: 1px solid var(--border); border-radius: 6px;
+  padding: 1px 7px; min-width: 64px; text-align: center; }
+.gloss-detail { margin: 0 8px 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .reader-reduced, .right *, .top *, .sel-fill-bar * { transition: none !important; animation: none !important; }
+}
+
+/* ===== beta.10 设计系统：层级规范 + 纸感留白 + 阅读工作台 ===== */
+html, body { font-size: var(--t-body); line-height: 1.65; }
+.brand { font-size: var(--t-h1); font-weight: var(--w-strong); }
+.paper-title { font-weight: var(--w-medium); }
+.tab { font-size: var(--t-body); }
+.section-title { font-size: var(--t-h2); font-weight: var(--w-strong); margin: var(--s-5) 0 var(--s-3); }
+.meta, .card-meta, .hint, .empty, .badge, .chip, .pdf-tip, .gloss-meta { font-size: var(--t-sub); }
+.badge, .chip { font-weight: var(--w-medium); }
+.kv, .answer, .quote-box { line-height: 1.75; }
+select, input[type=text], input[type=number], textarea { font-size: var(--t-body); line-height: 1.65; border-radius: var(--r-sm); }
+.btn { border-radius: var(--r-sm); padding: 5px 12px; font-weight: var(--w-medium); }
+.pane { padding: var(--s-5) var(--s-5) 56px; }
+#pane-translate { padding: var(--s-5) var(--s-5) 56px; }
+.top { padding: 10px 18px; gap: 12px; }
+.tabs { padding: 8px 14px 0; }
+.card { border-radius: var(--r-md); padding: var(--s-3) var(--s-4); margin-bottom: var(--s-3); border-color: var(--border); }
+.card-head { font-weight: var(--w-strong); margin-bottom: 6px; }
+#pane-notes .section-title, #pane-ai .section-title, #pane-translate .section-title { margin-top: var(--s-5); }
+/* 工作台分组：疏密有致，宽屏双栏，窄屏自动堆叠 */
+#pane-notes .field-group { margin-bottom: var(--s-6); }
+#pane-notes .group-head { display: flex; align-items: center; gap: 9px; margin-bottom: var(--s-3);
+  font-size: var(--t-sub); font-weight: var(--w-strong); color: var(--muted); letter-spacing: .04em; }
+#pane-notes .group-num { font-family: ui-monospace, Consolas, monospace; font-size: var(--t-meta); color: var(--accent); }
+#pane-notes .group-head::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+#pane-notes .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); align-items: start; }
+#pane-notes .field-grid .span-2 { grid-column: 1 / -1; }
+#pane-notes .field { margin-bottom: 0; min-width: 0;
+  padding: var(--s-3) var(--s-3) var(--s-2) 14px; border-radius: var(--r-md); }
+#pane-notes .field textarea { display: block; width: 100%; min-height: 92px; padding: 6px 2px;
+  overflow-y: auto !important; max-height: 360px; box-sizing: border-box; }
+#pane-notes .field.span-2 textarea { min-height: 68px; }
+@media (max-width: 900px) {
+  #pane-notes .field-grid { grid-template-columns: 1fr; }
+  #pane-notes .field-grid .span-2 { grid-column: auto; }
+}
+#pane-notes #customNotes .card { padding: var(--s-3) var(--s-4); }
+#pane-notes .empty { padding: var(--s-5); }
+/* 暖色点缀只用于「人的痕迹」：摘录、划选、待补充 */
+#pane-excerpts #excerptList .card::before,
+#pane-notes .field[data-struct="data"]::before,
+#pane-notes .field[data-struct="limitations"]::before { background: var(--warm); }
+#pane-excerpts #excerptList .badge { background: var(--warm-bg); color: var(--warm); border-color: var(--warm); }
+.quote-box { border-left-color: var(--warm); background: var(--warm-bg); }
+.tr-source { border-left-color: var(--warm); }
+.tr-dot { background: var(--warm); }
+#pane-notes .field label::before { color: var(--accent); }
+#pane-notes .field:has(textarea:not(:placeholder-shown)) label::after { background: var(--ok-bg); color: var(--ok); }
+/* 摘录页：宽屏下内容限宽水平居中，避免提示、表单与列表贴左铺满 */
+#pane-excerpts.active { display: flex; flex-direction: column; align-items: center; }
+#pane-excerpts > * { width: 100%; max-width: 640px; box-sizing: border-box; }
+#pane-excerpts .hint { text-align: center; }
+#pane-excerpts .excerpt-form .row { justify-content: center; }
+</style>
+</head>
+<body>
+<div class="banner" id="banner"></div>
+<div class="copy-toast" id="copyToast"></div>
+<div class="progress" id="progress">
+  <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+</div>
+<div class="top">
+  <div class="brand"><span class="brand-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 3.5h9l5 5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 3.5V9h5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 13h9M7.5 16.5h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>精读台 <span>✦</span></div>
+  <div class="paper-title" id="title">正在载入…</div>
+  <div class="top-right">
+    <span class="status-dot" id="dot" title="保存状态"></span>
+    <select id="status" title="阅读状态">
+      <option value="unread" style="color:#94a3b8">未读</option>
+      <option value="skimming" style="color:#60a5fa">略读 / 在读</option>
+      <option value="close_reading" style="color:#3b82f6">精读 / 在读</option>
+      <option value="noted" style="color:#14b8a6">已读笔记</option>
+      <option value="reproduced" style="color:#16a34a">已复现</option>
+    </select>
+    <button class="btn small" id="btnToggleMenu" title="隐藏或显示右侧菜单">◧ 隐藏菜单</button>
+    <button class="btn small" id="btnSystem">系统应用打开</button>
+    <button class="btn small" id="btnClose">✕ 返回论文库</button>
+  </div>
+</div>
+<div class="progress-strip" id="progressStrip">
+  <div class="progress-head"><span class="dot"></span><span id="progressLabel">AI 处理中…</span><span id="progressPct">0%</span></div>
+</div>
+<div class="work" id="work">
+  <div class="left" id="leftPane">
+    <div class="left-bar">
+      <button class="btn small" id="prevPage">‹ 上一页</button>
+      <div class="page-box">第 <input type="number" id="pageInput" min="1" value="1"> / <span id="pageTotal">?</span> 页</div>
+      <button class="btn small" id="nextPage">下一页 ›</button>
+      <span class="spacer"></span>
+      <span class="pdf-tip" id="viewInfo">双击段落可居中</span>
+      <button class="btn small" id="btnZoomOut" title="缩小 PDF">−</button>
+      <button class="btn small" id="btnZoomIn" title="放大 PDF">＋</button>
+      <button class="btn small" id="btnPanMode" title="开启后直接按住鼠标拖动文档，不必按 Ctrl">✋ 抓手</button>
+      <button class="btn small" id="btnFitPage" title="恢复到适应窗口宽度">整页视图</button>
+      <button class="btn small" id="reloadPdf">重载 PDF</button>
+    </div>
+    <div class="pdf-scroll" id="pdfScroll">
+      <div class="pdf-viewport" id="pdfViewport"></div>
+      <div class="pdf-focus-bar" id="pdfFocusBar">
+        <span id="pdfFocusInfo">已聚焦</span>
+        <button class="btn small" id="btnExitFocus">退出聚焦</button>
+      </div>
+    </div>
+    <div class="sel-bar" id="selBar">
+      <button type="button" class="primary" id="btnSelFill">↓ 填入当前栏</button>
+      <button type="button" id="btnSelExcerpt">✎ 存为摘录</button>
+      <button type="button" id="btnSelAsk">✦ 解读</button>
+      <button type="button" id="btnSelCopy">复制</button>
+      <span class="sel-meta" id="selMeta"></span>
+    </div>
+  </div>
+  <div class="splitter" id="splitter"></div>
+  <div class="right">
+    <div class="sel-fill-bar" id="selFillBar">
+      <label class="auto-tr-toggle"><input type="checkbox" id="chkAutoFill"> 划选自动填写</label>
+      <span class="meta" id="autoFillStatus">先点任一字段或输入框，再划选左侧文字</span>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-tab="notes">结构化笔记</button>
+      <button class="tab" data-tab="excerpts">摘录 <span id="excerptCount"></span></button>
+      <button class="tab" data-tab="ai">AI 伴读</button>
+      <button class="tab" data-tab="translate">翻译</button>
+      <button class="tab" data-tab="related">关联论文</button>
+      <button class="tab" data-tab="glossary">术语</button>
+    </div>
+    <div class="pane active" id="pane-notes">
+      <p class="hint">自动保存，并同步写入论文 .md 笔记以供全文检索。可手填，或点下方按钮让 AI 起草；已有内容不会被覆盖。</p>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn primary small" id="btnAiNotes">✦ AI 生成结构化笔记</button>
+        <button class="btn small" id="btnAiNotesCancel" style="display:none">取消</button>
+        <button class="btn small" id="btnAddNote">＋ 添加笔记</button>
+        <span class="meta" id="notesStatus"></span>
+      </div>
+      <div class="field-group">
+        <div class="group-head"><span class="group-num">01</span><span>论文要点</span></div>
+        <div class="field-grid">
+          <div class="field"><label>研究问题</label><textarea data-struct="question" placeholder="这篇论文想解决什么问题？"></textarea></div>
+          <div class="field"><label>方法设计</label><textarea data-struct="method" placeholder="核心方法、实验、模型或数据来源"></textarea></div>
+          <div class="field span-2"><label>关键数据与图表</label><textarea data-struct="data" placeholder="值得记住的数字、Figure / Table 结论"></textarea></div>
+        </div>
+      </div>
+      <div class="field-group">
+        <div class="group-head"><span class="group-num">02</span><span>我的梳理</span></div>
+        <div class="field-grid">
+          <div class="field span-2"><label>主要结论</label><textarea data-struct="conclusion" placeholder="作者得出的结论"></textarea></div>
+          <div class="field"><label>局限与疑问</label><textarea data-struct="limitations" placeholder="样本、方法上的不足，或我没看懂的地方"></textarea></div>
+          <div class="field"><label>对我的用处</label><textarea data-struct="use" placeholder="能用在哪个课题、哪一段、和哪篇论文对照"></textarea></div>
+        </div>
+      </div>
+      <div class="section-title" style="display:flex;align-items:center;gap:8px">我的笔记
+        <button class="btn small" id="btnAddNoteHere" style="margin-left:auto">＋ 添加笔记</button>
+      </div>
+      <div id="customNotes"></div>
+    </div>
+    <div class="pane" id="pane-excerpts">
+      <p class="hint">在左侧 PDF 划选原文后点浮出的「✎ 存为摘录」即可一键收藏（自动带页码）；也可手动填写。点击摘录或其中「p.页码」即可跳回原文。</p>
+      <div class="excerpt-form">
+        <div class="row">
+          <span>页码</span><input type="number" id="exPage" min="1" value="1">
+          <button class="btn small primary" id="addExcerpt">+ 添加摘录</button>
+        </div>
+        <textarea id="exQuote" placeholder="原文摘录（可选）"></textarea>
+        <input type="text" id="exComment" placeholder="我的批注（可选）">
+      </div>
+      <div id="excerptList"></div>
+    </div>
+    <div class="pane" id="pane-ai">
+      <div class="section-title">AI 速读卡</div>
+      <p class="hint">先花 30 秒判断这篇值不值得投入精读；要点会自动带入笔记的空字段。</p>
+      <button class="btn primary" id="btnSummary">✦ 生成速读卡</button>
+      <button class="btn small" id="btnSummaryCancel" style="display:none">取消</button>
+      <div id="summaryOut"></div>
+      <div class="section-title">全文问答 / 术语与图表解读</div>
+      <p class="hint">基于已抽取的逐页正文回答，并标注 [p.页码] 依据；点页码可跳回原页。</p>
+      <div class="ask-box">
+        <div class="row">
+          <select id="askMode">
+            <option value="ask">全文问答</option>
+            <option value="explain">术语 / 图表解读</option>
+          </select>
+          <button class="btn primary" id="btnAsk">✦ 提问</button>
+          <button class="btn small" id="btnAskCancel" style="display:none">取消</button>
+        </div>
+        <textarea id="askQuestion" placeholder="例如：作者如何证明 klotho 来自血小板？或解释 Figure 3 的实验设计"></textarea>
+        <textarea id="askExcerpt" rows="2" placeholder="可选：要解释的原文片段或术语（划选会自动填入，随内容自动变高）"></textarea>
+        <div class="chips">
+          <button class="chip" data-q="这篇论文的核心贡献是什么？">核心贡献</button>
+          <button class="chip" data-q="方法设计有什么关键创新或潜在偏差？">方法评估</button>
+          <button class="chip" data-q="主要结论由哪些数据和实验支撑？">证据链</button>
+          <button class="chip" data-q="有哪些局限或后续可复现的实验？">局限与复现</button>
+        </div>
+      </div>
+      <div id="askOut"></div>
+    </div>
+    <div class="pane" id="pane-translate">
+      <p class="hint">在左侧 PDF 中划选英文句子，或粘贴到下方文本框进行翻译；认可的译文可固定在页面下方收藏。</p>
+      <div class="tr-block">
+        <div class="section-title">翻译片段</div>
+        <div class="row" id="autoTrBar">
+          <label class="auto-tr-toggle"><input type="checkbox" id="chkAutoTranslate"> 划选后自动翻译</label>
+          <span class="meta" id="autoTrStatus">默认关闭</span>
+          <div class="tr-actions">
+            <button class="btn small" id="btnTrCancel" style="display:none">取消</button>
+            <button class="btn small primary" id="btnTrText">✦ 翻译片段</button>
+            <button class="btn small" id="btnTrCopy">复制译文</button>
+            <button class="btn small" id="btnTrNote">存入笔记</button>
+          </div>
+        </div>
+        <textarea id="trInput" placeholder="在此粘贴要翻译的英文片段，或在左侧 PDF 中划选…"></textarea>
+      </div>
+      <div id="trOut"></div>
+      <div class="tr-pinned">
+        <div class="section-title">⭐ 已固定的译文 <span class="meta" id="pinnedCount"></span></div>
+        <div id="pinnedList"></div>
+      </div>
+    </div>
+    <div class="pane" id="pane-related">
+      <p class="hint">按同分类、交叉标签与元数据计算的相关论文；点击「精读」在新窗口打开。</p>
+      <div id="relatedList"></div>
+    </div>
+    <div class="pane" id="pane-glossary">
+      <p class="hint">自动从全库论文正文提取的缩写与术语，加上你自定义的术语。点开任意术语即可展开中文讲解，并结合论文上下文说明。</p>
+      <div class="row" style="margin-bottom:10px">
+        <input type="text" id="glossarySearch" style="flex:1;min-width:120px" placeholder="搜索缩写或全称…">
+        <button class="btn small" id="btnGlossaryRefresh">刷新</button>
+      </div>
+      <div id="glossaryList"></div>
+    </div>
+  </div>
+</div>
+<script src="/_dsh/dsh-bio-library/vendor/pdf.min.js"></script>
+<script>
+const RPC = '/_dsh/dsh-bio-library';
+const UID = __INITIAL_UID__;
+const state = { uid: UID, paper: null, pages: [], related: [], reading: {
+  status: '', page: 1, structured: {}, excerpts: [], summary: null, updated_at: ''
+}, note: '', pageCount: 0, busy: false, pdfScale: null, focusedPara: null };
+let saveTimer = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function banner(msg) {
+  const el = $('banner');
+  el.textContent = msg || '';
+  el.classList.toggle('show', !!msg);
+}
+let progressTimer = null, progressHideTimer = null, progressStatusTimer = null;
+let progressBaseLabel = '', progressDetail = '', progressStartedAt = 0;
+// 状态条与顶部 2px 进度条同源同步：任何进度起止都自动展开/收起，不再浮层遮挡顶栏菜单
+new MutationObserver(() => {
+  const p = $('progress'), s = $('progressStrip');
+  if (!p || !s) return;
+  s.classList.toggle('show', p.classList.contains('show'));
+  s.classList.toggle('done', p.classList.contains('done'));
+  s.classList.toggle('error', p.classList.contains('error'));
+}).observe($('progress'), { attributes: true, attributeFilter: ['class'] });
+function setBarWidth(pct) {
+  const v = Math.max(0, Math.min(100, pct));
+  $('progressBar').style.width = v + '%';
+  $('progressPct').textContent = Math.round(v) + '%';
+}
+function renderProgressLabel() {
+  const sec = progressStartedAt ? Math.floor((Date.now() - progressStartedAt) / 1000) : 0;
+  const bits = [progressBaseLabel || 'AI 处理中…'];
+  if (progressDetail) bits.push(progressDetail);
+  if (sec > 0) bits.push('已等待 ' + sec + 's');
+  $('progressLabel').textContent = bits.join(' · ');
+}
+// 真实状态：不再用定时器模拟进度条；只显示真实等待秒数/收到字数/块进度
+function showProgress(label) {
+  clearInterval(progressTimer);
+  clearInterval(progressStatusTimer);
+  clearTimeout(progressHideTimer);
+  progressBaseLabel = label || 'AI 处理中…';
+  progressDetail = '';
+  progressStartedAt = Date.now();
+  $('progress').classList.remove('done', 'error');
+  $('progress').classList.add('show');
+  const bar = $('progressBar');
+  bar.className = 'progress-bar';
+  bar.style.transition = 'none';
+  setBarWidth(0);
+  requestAnimationFrame(() => { bar.style.transition = ''; });
+  renderProgressLabel();
+  progressStatusTimer = setInterval(renderProgressLabel, 250);
+}
+function setProgressLabel(label) {
+  progressBaseLabel = label || 'AI 处理中…';
+  renderProgressLabel();
+}
+function setProgressDetail(detail) {
+  progressDetail = detail || '';
+  renderProgressLabel();
+}
+function setProgressPercent(pct) {
+  setBarWidth(pct);
+}
+function hideProgressSoon(ms) {
+  clearInterval(progressStatusTimer);
+  clearTimeout(progressHideTimer);
+  progressHideTimer = setTimeout(() => { $('progress').classList.remove('show'); }, ms);
+}
+function doneProgress(label) {
+  clearInterval(progressStatusTimer);
+  $('progress').classList.remove('error');
+  $('progress').classList.add('done');
+  progressBaseLabel = label || '已完成';
+  progressDetail = '';
+  renderProgressLabel();
+  $('progressBar').className = 'progress-bar done';
+  setBarWidth(100);
+  hideProgressSoon(1200);
+}
+function failProgress(label) {
+  clearInterval(progressStatusTimer);
+  $('progress').classList.remove('done');
+  $('progress').classList.add('error');
+  progressBaseLabel = label || '处理失败';
+  progressDetail = '';
+  renderProgressLabel();
+  $('progressBar').className = 'progress-bar error';
+  hideProgressSoon(3000);
+}
+function makeAbortError(cancelled) {
+  const e = new Error('已取消');
+  e.cancelled = cancelled !== false;
+  return e;
+}
+async function rpc(method, args, timeoutMs, externalSignal) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs || 180000);
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  try {
+    const res = await fetch(RPC + '/' + method, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(args || {}),
+      signal: controller.signal,
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body.error) throw new Error(body.error || ('HTTP ' + res.status));
+    return body;
+  } catch (e) {
+    if (externalSignal && externalSignal.aborted) throw makeAbortError(true);
+    if (timedOut) throw new Error('请求超时');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+  }
+}
+// SSE (text/event-stream over fetch POST). Handles chunk boundaries, CRLF and
+// heartbeat comments; exposes real token deltas / ordered chunks / done data.
+function streamRpc(method, args, opts = {}) {
+  const {
+    onMeta, onDelta, onChunk, signal: externalSignal,
+    connectMs = 30000, idleMs = 60000, totalMs = 600000,
+  } = opts;
+  return new Promise((resolve, reject) => {
+    const controller = new AbortController();
+    let settled = false;
+    let connectTimer = null, idleTimer = null, totalTimer = null;
+    const cleanup = () => {
+      clearTimeout(connectTimer); clearTimeout(idleTimer); clearTimeout(totalTimer);
+      if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+    };
+    const succeed = (val) => { if (settled) return; settled = true; cleanup(); resolve(val); };
+    const fail = (err) => { if (settled) return; settled = true; cleanup(); reject(err); };
+    const onExternalAbort = () => { try { controller.abort(); } catch {} fail(makeAbortError(true)); };
+    if (externalSignal) {
+      if (externalSignal.aborted) { fail(makeAbortError(true)); return; }
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    const resetIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => { try { controller.abort(); } catch {} fail(new Error('AI 响应超时')); }, idleMs);
+    };
+    totalTimer = setTimeout(() => { try { controller.abort(); } catch {} fail(new Error('AI 请求超时')); }, totalMs);
+    connectTimer = setTimeout(() => { try { controller.abort(); } catch {} fail(new Error('连接超时')); }, connectMs);
+    const handleEvent = (evt) => {
+      if (!evt || typeof evt !== 'object') return;
+      if (evt.type === 'meta') {
+        clearTimeout(connectTimer); connectTimer = null;
+        resetIdle();
+        try { if (onMeta) onMeta(evt); } catch {}
+      } else if (evt.type === 'delta') {
+        resetIdle();
+        try { if (onDelta) onDelta(String(evt.text || '')); } catch {}
+      } else if (evt.type === 'chunk') {
+        resetIdle();
+        try { if (onChunk) onChunk(evt); } catch {}
+      } else if (evt.type === 'done') {
+        succeed(evt.data);
+      } else if (evt.type === 'error') {
+        const e = new Error(evt.message || 'AI 调用失败');
+        if (evt.cancelled) e.cancelled = true;
+        fail(e);
+      }
+    };
+    fetch(RPC + '/' + method, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(args || {}), signal: controller.signal,
+    }).then(async (res) => {
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw new Error(text || ('HTTP ' + res.status));
+      }
+      clearTimeout(connectTimer); connectTimer = null;
+      resetIdle();
+      if (!res.body || typeof res.body.getReader !== 'function') {
+        // Fallback for environments without streaming fetch bodies.
+        const body = await res.json();
+        succeed(body);
+        return;
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          buffer = buffer.replace(/\r\n/g, '\n');
+          let idx;
+          while ((idx = buffer.indexOf('\n\n')) >= 0) {
+            const raw = buffer.slice(0, idx);
+            buffer = buffer.slice(idx + 2);
+            const dataLines = [];
+            for (const line of raw.split('\n')) {
+              if (line.startsWith(':')) continue;
+              if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^\s/, ''));
+            }
+            if (!dataLines.length) continue;
+            let evt;
+            try { evt = JSON.parse(dataLines.join('\n')); } catch { continue; }
+            handleEvent(evt);
+            if (settled) return;
+          }
+        }
+        buffer += decoder.decode();
+        if (!settled) fail(new Error('AI 连接意外结束'));
+      } catch (e) {
+        if (!settled) {
+          if (externalSignal && externalSignal.aborted) fail(makeAbortError(true));
+          else fail(e);
+        }
+      }
+    }).catch((e) => {
+      if (settled) return;
+      if (externalSignal && externalSignal.aborted) fail(makeAbortError(true));
+      else fail(e);
+    });
+  });
+}
+function parseNoteMarkdown(md) {
+  const labels = { '研究问题':'question', '方法设计':'method', '关键数据与图表':'data',
+    '主要结论':'conclusion', '局限与疑问':'limitations', '对我的用处':'use' };
+  const out = {};
+  let key = null;
+  for (const line of String(md || '').split(/\r?\n/)) {
+    const m = /^##\s+(.+?)\s*$/.exec(line);
+    if (m) { key = labels[m[1].trim()] || null; continue; }
+    if (key) out[key] = (out[key] || '') + line + '\n';
+  }
+  Object.keys(out).forEach((k) => { out[k] = out[k].trim() });
+  return out;
+}
+const pdfScroll = $('pdfScroll'), pdfViewport = $('pdfViewport');
+const pdfFocusBar = $('pdfFocusBar'), pdfFocusInfo = $('pdfFocusInfo');
+let pdfDoc = null, pdfDocUid = '', pdfBaseWidth = 0, pdfFit = 1, pdfZoom = 1, pdfRenderFit = 1;
+let pdfZoomEpoch = 0, parentHandlesZoom = false, pdfCommitTimer = 0, pdfWheelRaf = 0, pdfWheelPending = null;
+let pdfPageEls = {}, pdfPageData = {}, pdfFocus = null, pdfPan = null;
+let pdfScrollRaf = 0, pdfEnsuring = false, pdfEnsurePending = null, pdfUnlockTimer = 0;
+let autoTrTimer = 0, autoTrSeq = 0, autoTrEnabled = false, autoTrLastKey = '';
+let autoFillTimer = 0, autoFillEnabled = false, autoFillLastKey = '', selFillTarget = null;
+let pdfPanMode = false;
+const PDF_RENDER_DPR = Math.min(3, (window.devicePixelRatio || 1) * 2.5);
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function pdfFitScale() {
+  const w = Math.max(260, pdfScroll.clientWidth - 28);
+  return clamp((w / Math.max(1, pdfBaseWidth || 612)) * pdfZoom, 0.3, 4.5);
+}
+// 缩放过程中不重绘 canvas：用 .pdf-stage 的 CSS transform 做连续平滑缩放，
+// 停手后再把 pdfRenderFit 追上 pdfFit 并双缓冲重绘，保证清晰度且不闪白。
+function pdfStageTransformValue() {
+  const k = pdfRenderFit > 0 ? pdfFit / pdfRenderFit : 1;
+  return Math.abs(k - 1) < 0.001 ? '' : 'scale(' + k.toFixed(5) + ')';
+}
+function syncPdfStageTransform() {
+  const v = pdfStageTransformValue();
+  for (const key of Object.keys(pdfPageEls)) {
+    const st = pdfPageEls[key] && pdfPageEls[key].querySelector('.pdf-stage');
+    if (st) st.style.transform = v;
+  }
+}
+function updateViewInfo() {
+  $('viewInfo').textContent = '缩放 ' + Math.round(pdfZoom * 100) + '% · 逐字可选 · 选中即译'
+    + (pdfPanMode ? ' · 抓手模式（拖动文档）' : ' · 双击段落聚焦 · Ctrl+拖拽平移 / Ctrl+滚轮缩放');
+}
+
+async function ensurePdfDoc() {
+  const key = state.uid;
+  if (pdfDoc && pdfDocUid === key) return pdfDoc;
+  if (!window.pdfjsLib) throw new Error('PDF 渲染组件未加载');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = RPC + '/vendor/pdf.worker.min.js';
+  const base = RPC + '/pdf/';
+  const doc = await pdfjsLib.getDocument({
+    url: base + encodeURIComponent(state.uid),
+    standardFontDataUrl: RPC + '/vendor/standard_fonts/',
+  }).promise;
+  pdfDoc = doc;
+  pdfDocUid = key;
+  return doc;
+}
+
+function extractParagraphs(page, viewport) {
+  return page.getTextContent().then((tc) => {
+    const items = (tc.items || []).filter((it) => it.str && String(it.str).trim() && it.transform);
+    const lines = [];
+    for (const it of items) {
+      const t = it.transform;
+      const h = Math.max(5, Math.abs(it.height || t[3] || 10));
+      const [x0, y0] = viewport.convertToViewportPoint(t[4], t[5] + h);
+      const [x1, y1] = viewport.convertToViewportPoint(t[4] + (it.width || 0), t[5]);
+      const top = Math.min(y0, y1), bottom = Math.max(y0, y1);
+      const left = Math.min(x0, x1), right = Math.max(x0, x1);
+      if (right - left < 1 || bottom - top < 2) continue;
+      lines.push({ x0: left, y0: top, x1: right, y1: bottom, h: bottom - top, text: String(it.str), cx: (left + right) / 2, cy: (top + bottom) / 2 });
+    }
+    if (!lines.length) return [];
+    lines.sort((a, b) => a.cy - b.cy || a.x0 - b.x0);
+    const pageW = viewport.width;
+    const visualRows = [];
+    for (const ln of lines) {
+      const last = visualRows[visualRows.length - 1];
+      const tol = last ? Math.max(3, Math.min(last.h, ln.h || 8) * 0.45) : 0;
+      if (last && Math.abs(ln.cy - last.cy) <= tol) {
+        last.items.push(ln);
+      } else {
+        visualRows.push({ cy: ln.cy, h: ln.y1 - ln.y0, items: [ln] });
+      }
+    }
+    // Split a visual row by large horizontal gaps so two-column text never merges.
+    const rows = [];
+    for (const vr of visualRows) {
+      const sorted = vr.items.sort((a, b) => a.x0 - b.x0);
+      let cur = { ...sorted[0] };
+      for (let i = 1; i < sorted.length; i++) {
+        const it = sorted[i];
+        if (it.x0 - cur.x1 > Math.max(8, pageW * 0.012)) {
+          rows.push(cur);
+          cur = { ...it };
+        } else {
+          cur.x0 = Math.min(cur.x0, it.x0);
+          cur.x1 = Math.max(cur.x1, it.x1);
+          cur.y0 = Math.min(cur.y0, it.y0);
+          cur.y1 = Math.max(cur.y1, it.y1);
+          cur.cx = (cur.x0 + cur.x1) / 2;
+          cur.cy = (cur.y0 + cur.y1) / 2;
+          cur.text += ' ' + it.text;
+        }
+      }
+      rows.push(cur);
+    }
+    rows.sort((a, b) => a.y0 - b.y0);
+    const twoCol = detectTwoColumn(rows, pageW);
+    // Aggregate rows into paragraphs independently per column so left/right
+    // columns never interleave into one paragraph.
+    const groups = twoCol
+      ? [rows.filter((r) => r.cx < pageW / 2), rows.filter((r) => r.cx >= pageW / 2)]
+      : [rows];
+    const paras = [];
+    for (const group of groups) {
+      group.sort((a, b) => a.y0 - b.y0);
+      const lefts = group.map((r) => r.x0).sort((a, b) => a - b);
+      const rights = group.map((r) => r.x1).sort((a, b) => a - b);
+      const colLeft = lefts.length ? lefts[Math.floor(lefts.length * 0.25)] : 0;
+      const colRight = rights.length ? rights[Math.floor(rights.length * 0.75)] : pageW;
+      const gaps = [];
+      for (let i = 1; i < group.length; i++) gaps.push(group[i].y0 - group[i - 1].y1);
+      const sortedGaps = gaps.filter((g) => g >= 0).sort((a, b) => a - b);
+      const medGap = sortedGaps.length ? sortedGaps[Math.floor(sortedGaps.length / 2)] : 3;
+      for (const r of group) {
+        const prev = paras.filter((p) => p._col === group).pop();
+        const h = Math.max(6, r.y1 - r.y0);
+        const gap = prev ? r.y0 - prev.y1 : 999;
+        const aligned = prev
+          ? Math.abs(r.x0 - prev.x0) < pageW * 0.14 && Math.abs(r.cx - prev.cx) < pageW * 0.26
+          : false;
+        const indent = r.x0 - colLeft > Math.max(8, pageW * 0.012);
+        const prevShort = prev ? (colRight - prev.x1) > Math.max(10, pageW * 0.018) : false;
+        const bigGap = gap > Math.max(5, medGap * 1.8, h * 0.5);
+        if (prev && gap >= -2 && !indent && !prevShort && !bigGap && aligned) {
+          prev.x0 = Math.min(prev.x0, r.x0); prev.x1 = Math.max(prev.x1, r.x1);
+          prev.y1 = Math.max(prev.y1, r.y1); prev.text += ' ' + r.text;
+          prev.cx = (prev.x0 + prev.x1) / 2; prev.cy = (prev.y0 + prev.y1) / 2;
+        } else {
+          paras.push({ x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1,
+            cx: r.cx, cy: r.cy, text: r.text, _col: group });
+        }
+      }
+    }
+    paras.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+    return paras.filter((p) => (p.x1 - p.x0) > 24 && (p.y1 - p.y0) > 5 && p.text.trim().length > 3)
+      .map((p, i) => ({
+        x0: p.x0, y0: p.y0, x1: p.x1, y1: p.y1, cx: p.cx, cy: p.cy,
+        text: p.text, index: i, w: p.x1 - p.x0, h: p.y1 - p.y0,
+      }));
+  });
+}
+
+function detectTwoColumn(paras, pageW) {
+  const items = paras.map((p) => ({ ...p, w: p.w || (p.x1 - p.x0), h: p.h || (p.y1 - p.y0) }));
+  // 阈值按页宽比例，保证窗口较小（缩放后字号也变小）时仍能识别双栏
+  const body = items.filter((p) => p.w > pageW * 0.06 && p.h >= pageW * 0.009);
+  if (body.length < 6) return false;
+  const wide = body.filter((p) => p.w > pageW * 0.72);
+  if (wide.length > Math.max(2, body.length * 0.25)) return false;
+  const left = body.filter((p) => p.cx < pageW * 0.47 && p.w < pageW * 0.58);
+  const right = body.filter((p) => p.cx > pageW * 0.53 && p.w < pageW * 0.58);
+  const mid = body.filter((p) => p.cx >= pageW * 0.43 && p.cx <= pageW * 0.57);
+  return left.length >= 3 && right.length >= 3 && mid.length <= Math.max(2, body.length * 0.18);
+}
+
+function pdfFocusZoom() { return pdfFocus ? pdfFocus.scale : 1; }
+function findParaAt(d, x, y) {
+  if (!d || !d.paras) return -1;
+  for (let i = d.paras.length - 1; i >= 0; i--) {
+    const p = d.paras[i];
+    if (x >= p.x0 - 2 && x <= p.x1 + 2 && y >= p.y0 - 2 && y <= p.y1 + 2) return i;
+  }
+  return -1;
+}
+
+function renderParagraphHits(layer, paras, pageNo) {
+  layer.innerHTML = '';
+  for (const p of paras) {
+    const el = document.createElement('div');
+    el.className = 'para-hit';
+    el.style.left = p.x0 + 'px';
+    el.style.top = p.y0 + 'px';
+    el.style.width = p.w + 'px';
+    el.style.height = p.h + 'px';
+    el.dataset.index = String(p.index);
+    layer.appendChild(el);
+  }
+}
+
+function highlightPara(pageNo, idx) {
+  const el = pdfPageEls[pageNo];
+  if (!el) return;
+  el.querySelectorAll('.para-hit').forEach((h) => {
+    h.classList.toggle('focused', Number(h.dataset.index) === idx);
+  });
+}
+
+async function initPdfView() {
+  try {
+    banner('');
+    const doc = await ensurePdfDoc();
+    state.pageCount = doc.numPages;
+    $('pageTotal').textContent = String(doc.numPages);
+    const p1 = await doc.getPage(1);
+    const v1 = p1.getViewport({ scale: 1 });
+    pdfBaseWidth = v1.width;
+    pdfFit = pdfFitScale();
+    pdfRenderFit = pdfFit;
+    const cssW = v1.width * pdfFit, cssH = v1.height * pdfFit;
+    pdfZoomEpoch++;
+    clearTimeout(pdfCommitTimer);
+    pdfViewport.innerHTML = '';
+    pdfViewport.style.transform = '';
+    clearTimeout(pdfUnlockTimer);
+    pdfScroll.style.overflow = '';
+    pdfPageEls = {}; pdfPageData = {}; pdfFocus = null;
+    pdfFocusBar.classList.remove('show');
+    updateViewInfo();
+    for (let n = 1; n <= doc.numPages; n++) {
+      const pageEl = document.createElement('div');
+      pageEl.className = 'pdf-page';
+      pageEl.dataset.page = String(n);
+      pageEl.dataset.w1 = String(v1.width);
+      pageEl.dataset.h1 = String(v1.height);
+      pageEl.style.width = cssW + 'px';
+      pageEl.style.height = cssH + 'px';
+      pageEl.innerHTML = '<div class="pdf-stage"><canvas></canvas><div class="para-layer"></div><div class="text-layer"></div></div>';
+      const stage = pageEl.querySelector('.pdf-stage');
+      stage.addEventListener('dblclick', (e) => {
+        if (e.ctrlKey || e.metaKey) return;
+        // 双击是聚焦段落，不要顺带把双击选中的单词送去翻译
+        clearTimeout(autoTrTimer);
+        const d = pdfPageData[n];
+        if (!d) return;
+        const r = stage.getBoundingClientRect();
+        const z = pdfFocusZoom() * (pdfFit / (pdfRenderFit || pdfFit));
+        const idx = findParaAt(d, (e.clientX - r.left) / z, (e.clientY - r.top) / z);
+        if (idx >= 0) focusParagraph(n, idx);
+      });
+      stage.addEventListener('mousemove', (e) => {
+        const d = pdfPageData[n];
+        if (!d) return;
+        const r = stage.getBoundingClientRect();
+        const z = pdfFocusZoom() * (pdfFit / (pdfRenderFit || pdfFit));
+        const idx = findParaAt(d, (e.clientX - r.left) / z, (e.clientY - r.top) / z);
+        stage.querySelectorAll('.para-hit').forEach((h) => {
+          h.classList.toggle('hover', Number(h.dataset.index) === idx);
+        });
+      });
+      stage.addEventListener('mouseleave', () => {
+        stage.querySelectorAll('.para-hit.hover').forEach((h) => h.classList.remove('hover'));
+      });
+      pdfViewport.appendChild(pageEl);
+      pdfPageEls[n] = pageEl;
+    }
+    const start = clamp(state.reading.page || 1, 1, doc.numPages);
+    scrollToPage(start, false);
+  } catch (e) {
+    banner('PDF 载入失败：' + e.message);
+    fallbackPdfIframe();
+  }
+}
+
+async function renderPdfPageInto(pageNo) {
+  const el = pdfPageEls[pageNo];
+  if (!el || !pdfDoc || el.dataset.rendered === '1' || el.dataset.rendered === 'pending') return;
+  const epoch = pdfZoomEpoch;
+  el.dataset.rendered = 'pending';
+  try {
+    const page = await pdfDoc.getPage(pageNo);
+    if (epoch !== pdfZoomEpoch) { el.dataset.rendered = ''; return; }
+    const viewport = page.getViewport({ scale: pdfRenderFit });
+    const dpr = PDF_RENDER_DPR;
+    const canvas = el.querySelector('canvas');
+    const layer = el.querySelector('.para-layer');
+    const textLayer = el.querySelector('.text-layer');
+    const stage = el.querySelector('.pdf-stage');
+    const w1 = Number(el.dataset.w1 || pdfBaseWidth), h1 = Number(el.dataset.h1 || 0);
+    // 离屏画布：整页画完才一次性换上，避免先清空目标 canvas 造成白闪
+    const off = document.createElement('canvas');
+    off.width = Math.floor(viewport.width * dpr);
+    off.height = Math.floor(viewport.height * dpr);
+    const offCtx = off.getContext('2d');
+    offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    await page.render({ canvasContext: offCtx, viewport }).promise;
+    if (epoch !== pdfZoomEpoch) { el.dataset.rendered = ''; return; }
+    canvas.width = off.width;
+    canvas.height = off.height;
+    canvas.style.width = viewport.width + 'px';
+    canvas.style.height = viewport.height + 'px';
+    canvas.getContext('2d').drawImage(off, 0, 0);
+    stage.style.width = viewport.width + 'px';
+    stage.style.height = viewport.height + 'px';
+    stage.style.transform = pdfStageTransformValue();
+    layer.style.width = viewport.width + 'px';
+    layer.style.height = viewport.height + 'px';
+    layer.style.setProperty('--guide-gap', Math.max(7, Math.min(18, 10 * pdfRenderFit)).toFixed(1) + 'px');
+    textLayer.style.width = viewport.width + 'px';
+    textLayer.style.height = viewport.height + 'px';
+    textLayer.style.setProperty('--scale-factor', String(viewport.scale));
+    textLayer.style.transform = '';
+    layer.style.transform = '';
+    delete textLayer.dataset.zScale;
+    delete layer.dataset.zScale;
+    textLayer.innerHTML = '';
+    el.style.width = (w1 * pdfFit) + 'px';
+    el.style.height = (h1 * pdfFit) + 'px';
+    // 在固定 1.0 倍坐标系里识别段落，再按渲染缩放映射，避免窄窗口时误判双栏
+    const canon = page.getViewport({ scale: 1 });
+    const rawParas = await extractParagraphs(page, canon);
+    if (epoch !== pdfZoomEpoch) { el.dataset.rendered = ''; return; }
+    const paras = rawParas.map((p) => ({
+      ...p,
+      x0: p.x0 * pdfRenderFit, y0: p.y0 * pdfRenderFit, x1: p.x1 * pdfRenderFit, y1: p.y1 * pdfRenderFit,
+      cx: p.cx * pdfRenderFit, cy: p.cy * pdfRenderFit, w: p.w * pdfRenderFit, h: p.h * pdfRenderFit,
+    }));
+    const twoCol = detectTwoColumn(rawParas, canon.width);
+    pdfPageData[pageNo] = { paras, twoCol, width: viewport.width, height: viewport.height };
+    renderParagraphHits(layer, paras, pageNo);
+    try {
+      if (window.pdfjsLib && typeof pdfjsLib.renderTextLayer === 'function') {
+        await pdfjsLib.renderTextLayer({
+          textContentSource: page.streamTextContent(),
+          container: textLayer,
+          viewport,
+        }).promise;
+      }
+    } catch (textErr) {
+      // 文本层失败不影响正文渲染与双击聚焦
+      console.warn('text layer failed:', textErr);
+    }
+    if (epoch !== pdfZoomEpoch) { el.dataset.rendered = ''; return; }
+    el.dataset.rendered = '1';
+    if (pdfFocus && pdfFocus.page === pageNo) highlightPara(pageNo, pdfFocus.index);
+  } catch (e) {
+    el.dataset.rendered = '';
+    banner('PDF 页面渲染失败：' + e.message);
+    fallbackPdfIframe();
+  }
+}
+
+async function ensurePagesAround(pg) {
+  if (pdfEnsuring) { pdfEnsurePending = pg; return; }
+  pdfEnsuring = true;
+  try {
+    let target = pg;
+    while (target) {
+      pdfEnsurePending = null;
+      for (const n of [target, target + 1, target - 1]) {
+        if (n >= 1 && n <= state.pageCount && pdfPageEls[n] && pdfPageEls[n].dataset.rendered !== '1') {
+          await renderPdfPageInto(n);
+        }
+      }
+      target = pdfEnsurePending;
+    }
+  } finally { pdfEnsuring = false; }
+}
+
+function currentVisiblePage() {
+  const mid = pdfScroll.scrollTop + pdfScroll.clientHeight * 0.35;
+  let best = 1, bestDist = Infinity;
+  for (const key of Object.keys(pdfPageEls)) {
+    const n = Number(key);
+    const d = Math.abs(pdfPageEls[n].offsetTop - mid);
+    if (d < bestDist) { bestDist = d; best = n; }
+  }
+  return best;
+}
+
+function onPdfScroll() {
+  if (pdfScrollRaf) return;
+  pdfScrollRaf = requestAnimationFrame(() => {
+    pdfScrollRaf = 0;
+    if (pdfFocus) return;
+    const pg = currentVisiblePage();
+    if (pg !== state.reading.page) {
+      state.reading.page = pg;
+      $('pageInput').value = String(pg);
+      syncExcerptPage();
+      scheduleSave();
+    }
+    ensurePagesAround(pg);
+  });
+}
+
+function syncExcerptPage(force) {
+  const el = $('exPage');
+  if (!el) return;
+  // 用户正在手动修改页码时不打断；其余情况始终跟随当前阅读页自动填写
+  if (!force && document.activeElement === el && el.value !== '') return;
+  const pg = Math.max(1, parseInt(state.reading.page, 10) || 1);
+  if (el.value !== String(pg)) el.value = String(pg);
+}
+
+function scrollToPage(n, smooth) {
+  const pg = clamp(parseInt(n, 10) || 1, 1, Math.max(1, state.pageCount || 1));
+  const el = pdfPageEls[pg];
+  if (!el) return;
+  pdfScroll.scrollTo({ top: Math.max(0, el.offsetTop - 8), behavior: smooth ? 'smooth' : 'instant' });
+  state.reading.page = pg;
+  $('pageInput').value = String(pg);
+  syncExcerptPage();
+  ensurePagesAround(pg);
+  scheduleSave();
+}
+
+function fallbackPdfIframe() {
+  if ($('pdfFallback')) return;
+  const frame = document.createElement('iframe');
+  frame.id = 'pdfFallback';
+  frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff';
+  frame.src = RPC + '/pdf/' + encodeURIComponent(state.uid) + '?page=' + (state.reading.page || 1);
+  pdfScroll.appendChild(frame);
+}
+
+function focusScaleFor(d, p, W, stageK) {
+  const fit = pdfFit || 1;
+  const K = stageK || 1;
+  const pageW = d.width * K;
+  if (d.twoCol) {
+    const widths = d.paras.filter((x) => x.w * K > 40 && x.w * K < pageW * 0.58)
+      .map((x) => x.w * K).sort((a, b) => a - b);
+    // 用 80 分位估计真实栏宽，避免被短行/残段拉小导致放大过度
+    const colW = widths.length ? widths[Math.floor(widths.length * 0.8)] : pageW * 0.45;
+    // 目标：该栏约占阅读区 88%；同时把实际字号限制在 PDF 原始尺寸的 1.6 倍以内
+    const want = (W * 0.88) / Math.max(colW, 120);
+    const cap = 1.6 / Math.max(fit, 0.3);
+    return clamp(want, 1, Math.min(2.6, cap));
+  }
+  return clamp((W * 0.94) / Math.max(pageW, 200), 1, 1.12);
+}
+
+function applyFocusTransform(animate) {
+  if (!pdfFocus) return;
+  pdfViewport.classList.toggle('animating', !!animate);
+  pdfViewport.style.transform = 'translate(' + pdfFocus.tx + 'px,' + pdfFocus.ty + 'px) scale(' + pdfFocus.scale + ')';
+}
+
+async function focusParagraph(pageNo, idx) {
+  if (pdfFocus && pdfFocus.page === pageNo && pdfFocus.index === idx) { exitFocus(); return; }
+  if (!pdfPageEls[pageNo]) return;
+  clearTimeout(pdfCommitTimer);
+  await renderPdfPageInto(pageNo);
+  const d = pdfPageData[pageNo];
+  const p = d && d.paras[idx];
+  if (!d || !p) return;
+  // 聚焦期间锁住滚动容器，但保持 scrollTop 不变：退出时不会跳到空白位置
+  clearTimeout(pdfUnlockTimer);
+  pdfScroll.style.overflow = 'hidden';
+  const W = pdfScroll.clientWidth, H = pdfScroll.clientHeight;
+  const stageK = pdfFit / (pdfRenderFit || pdfFit);
+  const scale = focusScaleFor(d, p, W, stageK);
+  const el = pdfPageEls[pageNo];
+  const stage = el.querySelector('.pdf-stage');
+  const cx = el.offsetLeft + stage.offsetLeft + p.cx * stageK;
+  const cy = el.offsetTop + stage.offsetTop + p.cy * stageK;
+  const tx = W / 2 + pdfScroll.scrollLeft - scale * cx;
+  const ty = H / 2 + pdfScroll.scrollTop - scale * cy;
+  pdfFocus = { page: pageNo, index: idx, scale, tx, ty };
+  highlightPara(pageNo, idx);
+  applyFocusTransform(true);
+  pdfFocusInfo.textContent = '第 ' + pageNo + ' 页 · ' + (d.twoCol ? (p.cx < d.width / 2 ? '左栏' : '右栏') : '单栏') + ' · 已平滑放大居中';
+  pdfFocusBar.classList.add('show');
+  $('viewInfo').textContent = '聚焦阅读中 · 滚轮可上下微调';
+  state.reading.page = pageNo;
+  $('pageInput').value = String(pageNo);
+  syncExcerptPage();
+  scheduleSave();
+}
+
+function exitFocus(immediate) {
+  if (!pdfFocus) return;
+  const pg = pdfFocus.page;
+  pdfFocus = null;
+  pdfViewport.classList.toggle('animating', !immediate);
+  pdfViewport.style.transform = '';
+  pdfFocusBar.classList.remove('show');
+  updateViewInfo();
+  highlightPara(pg, -1);
+  clearTimeout(pdfUnlockTimer);
+  if (immediate) {
+    pdfScroll.style.overflow = '';
+  } else {
+    pdfUnlockTimer = setTimeout(() => { if (!pdfFocus) pdfScroll.style.overflow = ''; }, 540);
+  }
+}
+
+function zoomPdfBy(factor, mx, my) {
+  if (!pdfDoc || !state.pageCount) return;
+  if (pdfFocus) {
+    // 聚焦态的 tx/ty 处于滚动内容坐标系，锚点须加上当前滚动量，否则缩放会跳位
+    const ax = mx + pdfScroll.scrollLeft, ay = my + pdfScroll.scrollTop;
+    const ns = clamp(pdfFocus.scale * factor, 1, 4.5);
+    const real = ns / pdfFocus.scale;
+    pdfFocus.tx = ax - real * (ax - pdfFocus.tx);
+    pdfFocus.ty = ay - real * (ay - pdfFocus.ty);
+    pdfFocus.scale = ns;
+    applyFocusTransform(false);
+    return;
+  }
+  const oldFit = pdfFit;
+  const baseFit = clamp((Math.max(260, pdfScroll.clientWidth - 28) / Math.max(1, pdfBaseWidth || 612)), 0.3, 4.5);
+  const nextFit = clamp(oldFit * factor, baseFit * 0.5, baseFit * 3);
+  if (Math.abs(nextFit - oldFit) < 0.0005) return;
+  const ratio = nextFit / oldFit;
+  const top = pdfScroll.scrollTop, left = pdfScroll.scrollLeft;
+  pdfFit = nextFit;
+  pdfZoom = nextFit / baseFit;
+  // 平滑缩放：只改布局尺寸与 stage 的 CSS transform，不重绘、不清空 canvas
+  const v = pdfStageTransformValue();
+  for (const key of Object.keys(pdfPageEls)) {
+    const el = pdfPageEls[key];
+    const w1 = Number(el.dataset.w1 || pdfBaseWidth), h1 = Number(el.dataset.h1 || 0);
+    el.style.width = (w1 * pdfFit) + 'px';
+    el.style.height = (h1 * pdfFit) + 'px';
+    const st = el.querySelector('.pdf-stage');
+    if (st) st.style.transform = v;
+  }
+  // 以鼠标所在文档点为锚点，缩放后该点仍停留在光标处
+  pdfScroll.scrollTop = Math.max(0, (top + my) * ratio - my);
+  pdfScroll.scrollLeft = Math.max(0, (left + mx) * ratio - mx);
+  updateViewInfo();
+  // 停手后再用离屏画布重绘锐化，重绘前后视觉尺寸一致，不闪不跳
+  clearTimeout(pdfCommitTimer);
+  pdfCommitTimer = setTimeout(commitPdfZoom, 180);
+}
+
+function commitPdfZoom() {
+  if (!pdfDoc || !state.pageCount || pdfFocus) return;
+  const k = pdfFit / (pdfRenderFit || pdfFit);
+  if (Math.abs(k - 1) < 0.008) return;
+  pdfRenderFit = pdfFit;
+  pdfZoomEpoch++;
+  const vis = currentVisiblePage();
+  for (const key of Object.keys(pdfPageEls)) {
+    const n = Number(key);
+    // 保留 stage 现有 transform 直到重绘完成，避免视觉尺寸回弹
+    if (Math.abs(n - vis) <= 2) {
+      pdfPageEls[n].dataset.rendered = '';
+      delete pdfPageData[n];
+    }
+  }
+  ensurePagesAround(vis);
+}
+
+function fmtCites(s) {
+  return esc(s).replace(/\[p\.(\d+)\]|\bp\.(\d+)\b|第\s*(\d+)\s*页/gi, (_, a, b, c) => {
+    const n = Number(a || b || c);
+    return '<button class="cite" data-page="' + n + '">p.' + n + '</button>';
+  });
+}
+function bindCites(root) {
+  root.querySelectorAll('[data-page]').forEach((el) => el.addEventListener('click', () => setPdfPage(el.dataset.page)));
+}
+function setPdfPage(n) {
+  if (pdfFocus) exitFocus();
+  scrollToPage(n, true);
+  const pg = clamp(parseInt(n, 10) || 1, 1, Math.max(1, state.pageCount || 1));
+  renderPdfPageInto(pg);
+  const el = pdfPageEls[pg];
+  if (el) {
+    el.classList.remove('cite-flash');
+    void el.offsetWidth;
+    el.classList.add('cite-flash');
+    setTimeout(() => el.classList.remove('cite-flash'), 1600);
+  }
+}
+const STATUS_META = {
+  unread: { lv: 0, label: '未读', color: '#94a3b8' },
+  skimming: { lv: 1, label: '略读 / 在读', color: '#60a5fa' },
+  close_reading: { lv: 2, label: '精读 / 在读', color: '#3b82f6' },
+  noted: { lv: 3, label: '已读笔记', color: '#14b8a6' },
+  reproduced: { lv: 4, label: '已复现', color: '#16a34a' },
+};
+function setDot(mode) {
+  const d = $('dot');
+  const status = (state.reading && state.reading.status) || $('status').value || 'unread';
+  const meta = STATUS_META[status] || STATUS_META.unread;
+  d.className = 'status-dot lv' + meta.lv + (mode === 'saving' ? ' saving' : mode === 'error' ? ' error' : '');
+  d.title = '阅读状态：' + meta.label + '（' + (mode === 'saving' ? '保存中…' : mode === 'error' ? '保存失败' : '已保存') + '）';
+  $('status').style.borderColor = meta.color;
+}
+// beta.10: 结构化笔记中的 [p.X] / p.X / 第X页 自动变成可点击跳页锚点
+function renderFieldCites(el) {
+  if (!el || el.tagName !== 'TEXTAREA') return;
+  const field = el.closest('.field');
+  if (!field) return;
+  const pages = [];
+  const re = /\[p\.(\d+)\]|\bp\.(\d+)\b|第\s*(\d+)\s*页/gi;
+  let m;
+  while ((m = re.exec(el.value || ''))) {
+    const n = Number(m[1] || m[2] || m[3]);
+    if (n > 0 && !pages.includes(n)) pages.push(n);
+  }
+  let box = field.querySelector('.field-cites');
+  if (!pages.length) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement('div'); box.className = 'field-cites'; field.appendChild(box); }
+  box.innerHTML = pages.map((n) =>
+    '<button type="button" class="cite-chip" data-page="' + n + '" title="跳回原文第 ' + n + ' 页">p.' + n + '</button>').join('');
+  box.querySelectorAll('[data-page]').forEach((btn) =>
+    btn.addEventListener('click', () => setPdfPage(btn.dataset.page)));
+}
+function scheduleSave() {
+  document.querySelectorAll('[data-struct]').forEach(renderFieldCites);
+  setDot('saving');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, 700);
+}
+async function flushSave() {
+  if (!state.uid) return;
+  clearTimeout(saveTimer);
+  const structured = {};
+  document.querySelectorAll('[data-struct]').forEach((el) => { structured[el.dataset.struct] = el.value; });
+  state.reading.structured = structured;
+  try {
+    await rpc('save_reading', {
+      uid: state.uid, status: state.reading.status, page: state.reading.page,
+      structured, excerpts: state.reading.excerpts,
+      custom_notes: state.reading.custom_notes || [],
+      pinned_translations: state.reading.pinned_translations || [],
+    });
+    setDot('ok');
+  } catch (e) { setDot('error'); banner('保存失败：' + e.message); }
+}
+function renderNotes() {
+  const s = state.reading.structured || {};
+  document.querySelectorAll('[data-struct]').forEach((el) => {
+    el.value = s[el.dataset.struct] || '';
+    renderFieldCites(el);
+    autoGrow(el);
+  });
+}
+function noteId() { return 'n-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7); }
+function renderCustomNotes() {
+  const box = $('customNotes');
+  if (!box) return;
+  const list = state.reading.custom_notes || [];
+  if (!list.length) { box.innerHTML = '<div class="empty">还没有自定义笔记，点「＋ 添加笔记」新建</div>'; return; }
+  box.innerHTML = list.map((n, i) => {
+    if (n.kind === 'translation') {
+      return '<div class="card">' +
+        '<div class="card-head"><input type="text" class="note-title" data-note-title="' + i + '" value="' + esc(n.title || '') + '" placeholder="笔记标题" style="flex:1">' +
+        '<span class="badge">第 ' + Number(n.page || 1) + ' 页</span>' +
+        '<button class="btn small" data-note-del="' + i + '">删除</button></div>' +
+        (n.source ? '<div class="tr-source note-pair"><textarea class="note-pair-edit" data-note-source="' + i + '" placeholder="英文原文">' + esc(n.source) + '</textarea></div>' : '') +
+        '<textarea class="note-body note-trans-edit" data-note-text="' + i + '" placeholder="中文译文">' + esc(n.text || '') + '</textarea></div>';
+    }
+    return '<div class="card">' +
+      '<div class="card-head"><input type="text" class="note-title" data-note-title="' + i + '" value="' + esc(n.title || '') + '" placeholder="笔记标题" style="flex:1">' +
+      '<button class="btn small" data-note-del="' + i + '">删除</button></div>' +
+      '<textarea class="note-body" data-note-text="' + i + '" placeholder="记下你的想法…" style="width:100%;min-height:62px">' + esc(n.text || '') + '</textarea></div>';
+  }).join('');
+  box.querySelectorAll('[data-note-del]').forEach((btn) => btn.addEventListener('click', () => {
+    const i = Number(btn.dataset.noteDel);
+    (state.reading.custom_notes || []).splice(i, 1);
+    renderCustomNotes(); scheduleSave();
+  }));
+  box.querySelectorAll('[data-note-title]').forEach((el) => el.addEventListener('input', () => {
+    const n = (state.reading.custom_notes || [])[Number(el.dataset.noteTitle)];
+    if (n) { n.title = el.value; scheduleSave(); }
+  }));
+  box.querySelectorAll('[data-note-source]').forEach((el) => el.addEventListener('input', () => {
+    const n = (state.reading.custom_notes || [])[Number(el.dataset.noteSource)];
+    if (n) { n.source = el.value; autoGrow(el); scheduleSave(); }
+  }));
+  box.querySelectorAll('[data-note-text]').forEach((el) => el.addEventListener('input', () => {
+    const n = (state.reading.custom_notes || [])[Number(el.dataset.noteText)];
+    if (n) { n.text = el.value; autoGrow(el); scheduleSave(); }
+  }));
+  box.querySelectorAll('textarea').forEach(autoGrow);
+}
+function renderPinned() {
+  const box = $('pinnedList');
+  if (!box) return;
+  const list = state.reading.pinned_translations || [];
+  if ($('pinnedCount')) $('pinnedCount').textContent = list.length ? '(' + list.length + ')' : '';
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">还没有固定译文；翻译后点卡片右上角「⭐ 固定」即可收藏到这里</div>';
+    return;
+  }
+  box.innerHTML = list.map((p, i) =>
+    '<div class="card">' +
+    '<div class="card-head"><span><i class="tr-dot"></i>固定译文</span><span class="badge">第 ' + Number(p.page || 1) + ' 页</span>' +
+    '<button class="btn small" data-pin-copy="' + i + '" style="margin-left:auto">复制</button>' +
+    '<button class="btn small" data-pin-jump="' + i + '">跳原页</button>' +
+    '<button class="btn small" data-pin-del="' + i + '">取消固定</button></div>' +
+    (p.source ? '<div class="tr-source note-pair"><div class="tr-source-label">英文原文</div>' + esc(p.source) + '</div>' : '') +
+    '<div class="answer">' + fmtCites(p.translation || '') + '</div></div>').join('');
+  bindCites(box);
+  box.querySelectorAll('[data-pin-del]').forEach((btn) => btn.addEventListener('click', () => {
+    (state.reading.pinned_translations || []).splice(Number(btn.dataset.pinDel), 1);
+    renderPinned(); scheduleSave();
+  }));
+  box.querySelectorAll('[data-pin-copy]').forEach((btn) => btn.addEventListener('click', async () => {
+    const p = (state.reading.pinned_translations || [])[Number(btn.dataset.pinCopy)];
+    if (p) await copyTextToClipboard(p.translation || '');
+    banner('译文已复制');
+  }));
+  box.querySelectorAll('[data-pin-jump]').forEach((btn) => btn.addEventListener('click', () => {
+    const p = (state.reading.pinned_translations || [])[Number(btn.dataset.pinJump)];
+    if (p) scrollToPage(p.page || 1, true);
+  }));
+}
+function pinTranslation(pair) {
+  if (!pair || !pair.translation) { banner('还没有译文可固定'); return; }
+  state.reading.pinned_translations = state.reading.pinned_translations || [];
+  const dup = state.reading.pinned_translations.some((p) =>
+    p.translation === pair.translation && (p.source || '') === (pair.source || ''));
+  if (dup) { banner('这段译文已经固定过了'); return; }
+  state.reading.pinned_translations.unshift({
+    id: noteId(), page: pair.page || state.reading.page || 1,
+    source: pair.source || '', translation: pair.translation,
+    created_at: new Date().toISOString(),
+  });
+  renderPinned(); scheduleSave();
+  banner('已固定到下方「已固定的译文」');
+}
+function addTranslationPairToNotes(pair) {
+  if (!pair || !pair.translation) { banner('还没有译文可存入笔记'); return; }
+  state.reading.custom_notes = state.reading.custom_notes || [];
+  state.reading.custom_notes.unshift({
+    id: noteId(), kind: 'translation', page: pair.page || state.reading.page || 1,
+    title: '翻译 · 第 ' + (pair.page || state.reading.page || 1) + ' 页',
+    source: pair.source || '', text: pair.translation,
+    created_at: new Date().toISOString(),
+  });
+  renderCustomNotes(); scheduleSave();
+  switchTab('notes');
+  banner('已按「原文 / 译文」对照存入我的笔记');
+}
+function renderExcerpts() {
+  const list = state.reading.excerpts || [];
+  $('excerptCount').textContent = list.length ? '(' + list.length + ')' : '';
+  syncExcerptPage();
+  const box = $('excerptList');
+  if (!list.length) { box.innerHTML = '<div class="empty">还没有摘录</div>'; return; }
+  box.innerHTML = list.map((e, i) => '<div class="card click" data-jump="' + Number(e.page || 1) + '">' +
+    '<div class="card-head"><span class="badge">p.' + Number(e.page || 1) + '</span>' +
+    '<button class="btn small" data-del="' + i + '" style="margin-left:auto">删除</button></div>' +
+    (e.quote ? '<div class="quote-box">' + fmtCites(e.quote) + '</div>' : '') +
+    (e.comment ? '<div>' + fmtCites(e.comment) + '</div>' : '') + '</div>').join('');
+  bindCites(box);
+  box.querySelectorAll('[data-jump]').forEach((el) => el.addEventListener('click', (ev) => {
+    if (ev.target.dataset.del !== undefined || ev.target.dataset.page !== undefined) return;
+    setPdfPage(el.dataset.jump);
+    switchTab('notes');
+  }));
+  box.querySelectorAll('[data-del]').forEach((el) => el.addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    state.reading.excerpts.splice(Number(el.dataset.del), 1);
+    renderExcerpts();
+    await flushSave();
+  }));
+}
+function renderSummary() {
+  const s = state.reading.summary;
+  const box = $('summaryOut');
+  if (!s) { box.innerHTML = ''; return; }
+  const manual = !!state.reading.worth_override;
+  const worth = state.reading.worth_override || s.worth || 'medium';
+  const aiWorth = s.aiWorth || s.worth || '';
+  const worthText = { high: '高价值', medium: '建议选读', low: '可先略过' }[worth] || '建议选读';
+  const worthHint = ({ high: '高价值：建议优先安排精读', medium: '中价值：建议选读或按需查阅', low: '低优先：可先略过，需要时再读' }[worth] || '')
+    + (manual ? '（人工设定' + (aiWorth ? '，AI 原评级：' + ({ high: '高价值', medium: '中价值', low: '低优先' }[aiWorth] || aiWorth) : '') + '）' : '（AI 速读卡判断）')
+    + '\n点击可手动切换高价值 / 中 / 低优先';
+  box.innerHTML = '<div class="card" style="margin-top:10px">' +
+    '<div class="card-head"><span>速读卡</span>' +
+      '<button type="button" class="badge ' + esc(worth) + ' clickable" data-worth-toggle="1" title="' + esc(worthHint) + '">' + worthText + '</button>' +
+      (manual ? '<button type="button" class="worth-reset-btn" data-worth-reset="1" title="清除人工设定，恢复 AI 速读卡评级">恢复 AI</button>' : '') +
+    '</div>' +
+    (s.verdict ? '<div class="kv"><strong>结论：</strong>' + fmtCites(s.verdict) + '</div>' : '') +
+    (s.question ? '<div class="kv"><strong>研究问题：</strong>' + fmtCites(s.question) + '</div>' : '') +
+    (s.method ? '<div class="kv"><strong>方法：</strong>' + fmtCites(s.method) + '</div>' : '') +
+    (s.findings ? '<div class="kv"><strong>主要发现：</strong>' + fmtCites(s.findings) + '</div>' : '') +
+    (s.limitations ? '<div class="kv"><strong>局限：</strong>' + fmtCites(s.limitations) + '</div>' : '') +
+    ((s.key_points && s.key_points.length) ? '<div class="kv"><strong>要点</strong><ul class="points">' +
+      s.key_points.map((p) => '<li>' + fmtCites(p) + '</li>').join('') + '</ul></div>' : '') +
+    '<div class="card-meta">模型：' + esc(s.model || '') + '</div></div>';
+  bindCites(box);
+  const toggle = box.querySelector('[data-worth-toggle]');
+  if (toggle) toggle.addEventListener('click', () => {
+    const order = ['high', 'medium', 'low'];
+    const cur = state.reading.worth_override || s.worth || 'medium';
+    setWorthOverride(order[(order.indexOf(cur) + 1) % order.length]);
+  });
+  const reset = box.querySelector('[data-worth-reset]');
+  if (reset) reset.addEventListener('click', () => setWorthOverride(null));
+}
+async function setWorthOverride(next) {
+  if (!state.uid) return;
+  try {
+    await rpc('save_reading', { uid: state.uid, worth_override: next || 'auto' }, 60000);
+    const r = await rpc('get_reading', { uid: state.uid }, 60000);
+    if (r && r.reading) state.reading = { ...state.reading, ...r.reading };
+    renderSummary();
+    try { window.parent.postMessage({ type: 'biolit-worth-changed', uid: state.uid }, '*'); } catch { /* ignore */ }
+  } catch (e) { toast('价值评级保存失败：' + ((e && e.message) || e)); }
+}
+function renderAnswer(text, pagesUsed) {
+  const box = $('askOut');
+  box.innerHTML = '<div class="card"><div class="answer">' + fmtCites(text) + '</div>' +
+    (pagesUsed && pagesUsed.length ? '<div class="card-meta" style="margin-top:8px">依据页码：' +
+      pagesUsed.map((p) => '<button class="cite" data-page="' + Number(p) + '">p.' + Number(p) + '</button>').join(' ') +
+      '</div>' : '') + '</div>';
+  bindCites(box);
+}
+function renderRelated() {
+  const box = $('relatedList');
+  if (!state.related.length) { box.innerHTML = '<div class="empty">暂无同分类或同标签的相关论文</div>'; return; }
+  box.innerHTML = state.related.map((r) => '<div class="card">' +
+    '<div class="card-head"><span>' + esc(r.title || r.uid) + '</span></div>' +
+    '<div class="card-meta">' + esc(r.authors || '') + (r.year ? ' · ' + esc(r.year) : '') +
+    (r.primary_category ? ' · ' + esc(r.primary_category) : '') + ' · 相关度 ' + esc(r.score) + '</div>' +
+    (r.shared && r.shared.length ? '<div class="card-meta">共同标签：' + esc(r.shared.join(' / ')) + '</div>' : '') +
+    '<div class="row" style="margin-top:8px"><button class="btn small" data-open="' + esc(r.uid) + '">精读台打开</button></div>' +
+    '</div>').join('');
+  box.querySelectorAll('[data-open]').forEach((el) => el.addEventListener('click', () => {
+    const target = RPC + '/read/' + encodeURIComponent(el.dataset.open);
+    if (window.parent !== window) {
+      window.location.assign(target);
+    } else {
+      window.open(target, '_blank');
+    }
+  }));
+}
+// 输入框随内容自动变高，长文段无需手动拉框即可看全；超过上限时在框内滚动
+function autoGrow(el) {
+  if (!el || el.tagName !== 'TEXTAREA') return;
+  const max = 360, min = el.id === 'askExcerpt' ? 54 : 64;
+  el.style.height = 'auto';
+  const h = Math.min(max, Math.max(min, el.scrollHeight + 2));
+  el.style.height = h + 'px';
+  el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
+}
+function growVisibleTextareas() {
+  document.querySelectorAll('.pane.active textarea').forEach(autoGrow);
+}
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + name));
+  if (name === 'glossary') renderGlossary();
+  if (name === 'excerpts') syncExcerptPage(true);
+  if (typeof updateSelFillStatus === 'function') updateSelFillStatus();
+  growVisibleTextareas();
+}
+document.addEventListener('input', (e) => autoGrow(e.target));
+let glossaryCache = [];
+const glossaryOpen = new Set(), glossaryLoading = new Set(), glossaryExplainCache = {};
+try { Object.assign(glossaryExplainCache, JSON.parse(localStorage.getItem('biolit-glossary-explain') || '{}')); } catch {}
+function glossaryCacheKey(abbr) { return (state.uid || '') + '|' + abbr; }
+function saveGlossaryExplainCache() {
+  try { localStorage.setItem('biolit-glossary-explain', JSON.stringify(glossaryExplainCache)); } catch {}
+}
+async function loadGlossary(uid) {
+  try {
+    const r = await rpc('get_glossary', uid ? { uid } : {}, 60000);
+    glossaryCache = (r && r.terms) || [];
+    renderGlossary();
+  } catch { glossaryCache = glossaryCache || []; }
+}
+const glossaryExplainControllers = {};
+async function loadGlossaryExplain(abbr, detailEl) {
+  const key = glossaryCacheKey(abbr);
+  const cached = glossaryExplainCache[key];
+  if (cached) {
+    detailEl.innerHTML = '<div class="answer">' + fmtCites(cached) + '</div>';
+    bindCites(detailEl);
+    return;
+  }
+  if (glossaryLoading.has(key)) { detailEl.innerHTML = '<div style="color:var(--muted)">✦ 正在生成讲解…</div>'; return; }
+  glossaryLoading.add(key);
+  detailEl.innerHTML = '<div style="color:var(--muted)">✦ 正在生成讲解… <button class="btn small" data-g-cancel="' + esc(abbr) + '">取消</button></div>' +
+    '<div class="answer" data-g-stream="1"></div>';
+  const controller = new AbortController();
+  glossaryExplainControllers[abbr] = controller;
+  const cancelBtn = detailEl.querySelector('[data-g-cancel]');
+  if (cancelBtn) cancelBtn.addEventListener('click', () => controller.abort());
+  const streamEl = detailEl.querySelector('[data-g-stream]');
+  showProgress('AI 正在讲解术语…');
+  const hit = glossaryCache.find((g) => g.abbr === abbr) || {};
+  let received = '';
+  let cachedHit = false;
+  try {
+    const r = await streamRpc('ai_read_ask_stream', {
+      uid: state.uid,
+      mode: 'explain',
+      question: '请解释术语 ' + abbr + (hit.full ? '（' + hit.full + '）' : '') + ' 的含义，以及它在这篇论文中的作用。',
+      excerpt: abbr + (hit.full ? ' (' + hit.full + ')' : ''),
+    }, {
+      signal: controller.signal,
+      onMeta: (m) => {
+        cachedHit = !!m.cached;
+        if (cachedHit) setProgressLabel('已命中缓存');
+      },
+      onDelta: (text) => {
+        received += text;
+        if (streamEl) streamEl.textContent = received;
+        setProgressDetail('已收到 ' + received.length + ' 字');
+      },
+    });
+    const ans = String((r && r.answer) || received || '').trim() || '未能生成讲解，请稍后重试。';
+    glossaryExplainCache[key] = ans;
+    saveGlossaryExplainCache();
+    detailEl.innerHTML = '<div class="answer">' + fmtCites(ans) + '</div>';
+    bindCites(detailEl);
+    doneProgress(cachedHit ? '已命中缓存' : '讲解已生成');
+  } catch (e) {
+    if (glossaryOpen.has(abbr)) {
+      const msg = e && e.cancelled ? '已取消' : ('讲解生成失败：' + esc(e.message));
+      detailEl.innerHTML = '<div style="color:var(--warn)">' + msg + '</div>' +
+        '<div style="margin-top:6px"><button class="btn small" data-g-retry="' + esc(abbr) + '">重试</button></div>';
+      const retry = detailEl.querySelector('[data-g-retry]');
+      if (retry) retry.addEventListener('click', () => loadGlossaryExplain(abbr, detailEl));
+    }
+    failProgress(e && e.cancelled ? '已取消' : '讲解失败');
+  } finally {
+    delete glossaryExplainControllers[abbr];
+    glossaryLoading.delete(key);
+  }
+}
+function renderGlossary() {
+  const box = $('glossaryList');
+  if (!box) return;
+  const q = (($('glossarySearch') && $('glossarySearch').value) || '').trim().toLowerCase();
+  const list = q ? glossaryCache.filter((g) =>
+    (g.abbr + ' ' + (g.full || '') + ' ' + (g.note || '')).toLowerCase().includes(q)) : glossaryCache;
+  if (!list.length) { box.innerHTML = '<div class="empty">' + (q ? '没有匹配术语' : '正在提取术语…') + '</div>'; return; }
+  box.innerHTML = list.slice(0, 200).map((g) => {
+    const abbr = String(g.abbr || '');
+    const isOpen = glossaryOpen.has(abbr);
+    const cached = glossaryExplainCache[glossaryCacheKey(abbr)];
+    return '<div class="gloss-row' + (isOpen ? ' open' : '') + '" data-g-abbr="' + esc(abbr) + '">' +
+      '<div class="gloss-head" data-g-toggle="' + esc(abbr) + '">' +
+      '<span class="gloss-abbr">' + esc(abbr) + '</span>' +
+      '<div class="gloss-full">' + esc(g.full || '—') + (g.note ? '（' + esc(g.note) + '）' : '') +
+      '<div class="gloss-meta">' + (g.custom ? '自定义' : '自动提取') + (g.count ? ' · 出现 ' + g.count + ' 次' : '') + '</div></div>' +
+      '<span class="gloss-caret">▸</span></div>' +
+      '<div class="gloss-detail">' + (cached ? '<div class="answer">' + fmtCites(cached) + '</div>' : '') + '</div></div>';
+  }).join('');
+  bindCites(box);
+  box.querySelectorAll('[data-g-toggle]').forEach((el) => el.addEventListener('click', () => {
+    const row = el.closest('.gloss-row');
+    const abbr = el.dataset.gToggle;
+    const detail = row && row.querySelector('.gloss-detail');
+    if (!detail) return;
+    if (glossaryOpen.has(abbr)) { glossaryOpen.delete(abbr); row.classList.remove('open'); }
+    else { glossaryOpen.add(abbr); row.classList.add('open'); loadGlossaryExplain(abbr, detail); }
+  }));
+}
+let selPicked = null;
+function showSelBar(picked) {
+  const bar = $('selBar');
+  if (!bar) return;
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount || !picked) { hideSelBar(); return; }
+  const r = sel.getRangeAt(0).getBoundingClientRect();
+  if (!r || (!r.width && !r.height)) { hideSelBar(); return; }
+  selPicked = picked;
+  bar.classList.add('show');
+  const meta = $('selMeta');
+  if (meta) meta.textContent = '第 ' + picked.page + ' 页 · ' + picked.text.length + ' 字';
+}
+function hideSelBar() {
+  const bar = $('selBar');
+  if (bar) bar.classList.remove('show');
+  selPicked = null;
+}
+// —— 划选自动填写：填到当前标签页里用户点过的输入框，不切换页面 ——
+const SEL_FILL_DEFAULTS = {
+  excerpts: { selector: '#exQuote', label: '摘录 · 原文摘录' },
+  ai: { selector: '#askExcerpt', label: 'AI 伴读 · 原文片段' },
+  translate: { selector: '#trInput', label: '翻译 · 原文片段' },
+};
+function selFillTargetField() {
+  const tab = document.querySelector('.tab.active');
+  const name = tab ? tab.dataset.tab : 'notes';
+  // 用户最近点过、且仍属于当前标签页的输入框优先
+  if (selFillTarget && selFillTarget.isConnected && selFillTarget.closest('.pane.active')) {
+    const label = selFillTarget.dataset.struct
+      ? '结构化笔记 · ' + (selFillTarget.closest('.field')?.querySelector('label')?.textContent || '笔记')
+      : (selFillTarget.placeholder || '当前输入框').slice(0, 18);
+    return { el: selFillTarget, label };
+  }
+  const d = SEL_FILL_DEFAULTS[name];
+  const el = d ? document.querySelector(d.selector) : null;
+  return el ? { el, label: d.label } : null;
+}
+function updateSelFillStatus(extra) {
+  const t = selFillTargetField();
+  const status = $('autoFillStatus');
+  const bar = $('selFillBar');
+  if (bar) bar.classList.toggle('has-target', !!t);
+  if (!status) return;
+  status.textContent = extra || (t
+    ? '划选将填入：' + t.label + '（点其它输入框可切换）'
+    : '先点任一字段或输入框，再划选左侧文字');
+}
+function cancelAutoFill() {
+  clearTimeout(autoFillTimer);
+  autoFillTimer = 0;
+}
+function fillSelectionToField(picked) {
+  const t = selFillTargetField();
+  if (!t || !picked) { banner('当前页面没有可填写的输入框'); return false; }
+  const el = t.el;
+  const prefix = el.value && !/\n\s*$/.test(el.value) ? '\n' : '';
+  el.value = el.value + prefix + picked.text;
+  autoGrow(el);
+  if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  if (el.dataset.struct) scheduleSave();
+  if (el.id === 'exQuote' && picked.page) {
+    $('exPage').value = String(Math.max(1, parseInt(picked.page, 10) || state.reading.page || 1));
+  }
+  autoFillLastKey = picked.page + '|' + picked.text;
+  updateSelFillStatus('已填入 ' + t.label + ' · 第 ' + picked.page + ' 页（' + picked.text.length + ' 字）');
+  return true;
+}
+async function addExcerptQuote(quote, comment, page) {
+  if (!quote && !comment) return false;
+  state.reading.excerpts = state.reading.excerpts || [];
+  state.reading.excerpts.push({
+    id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    page: Math.max(1, parseInt(page, 10) || 1),
+    quote, comment, created_at: new Date().toISOString(),
+  });
+  renderExcerpts();
+  await flushSave();
+  return true;
+}
+async function load() {
+  if (!state.uid) { banner('未指定论文编号'); return; }
+  try {
+    banner('');
+    const oldFallback = $('pdfFallback'); if (oldFallback) oldFallback.remove();
+    const [ctx, rd] = await Promise.all([
+      rpc('get_reading_context', { uid: state.uid }),
+      rpc('get_reading', { uid: state.uid }),
+    ]);
+    state.paper = ctx.paper || {};
+    state.pages = ctx.pages || [];
+    state.related = ctx.related || [];
+    state.pageCount = ctx.page_count || state.paper.page_count || 0;
+    originalPaperPages = state.pageCount;
+    state.note = rd.note || '';
+    state.reading = rd.reading || state.reading;
+    const structured = { ...parseNoteMarkdown(state.note), ...(state.reading.structured || {}) };
+    state.reading.structured = structured;
+    const qPage = parseInt(new URLSearchParams(location.search).get('page') || '', 10);
+    if (qPage >= 1) state.reading.page = qPage;
+    $('title').textContent = state.paper.title || state.uid;
+    document.title = '精读台 · ' + (state.paper.title || state.uid);
+    $('pageTotal').textContent = String(state.pageCount || '?');
+    $('status').value = state.reading.status || state.paper.read_status || 'unread';
+    state.reading.status = $('status').value;
+    renderNotes();
+    renderCustomNotes();
+    renderPinned();
+    renderExcerpts();
+    renderSummary();
+    renderRelated();
+    loadGlossary(state.uid);
+    await initPdfView();
+    setDot('ok');
+  } catch (e) { banner('载入失败：' + e.message); }
+}
+$('status').addEventListener('change', (e) => { state.reading.status = e.target.value; scheduleSave(); });
+$('pageInput').addEventListener('change', (e) => setPdfPage(e.target.value));
+$('prevPage').addEventListener('click', () => setPdfPage(state.reading.page - 1));
+$('nextPage').addEventListener('click', () => setPdfPage(state.reading.page + 1));
+$('btnZoomIn').addEventListener('click', () => {
+  exitFocus();
+  zoomPdfBy(1.25, pdfScroll.clientWidth / 2, pdfScroll.clientHeight / 2);
+});
+$('btnZoomOut').addEventListener('click', () => {
+  exitFocus();
+  zoomPdfBy(0.8, pdfScroll.clientWidth / 2, pdfScroll.clientHeight / 2);
+});
+$('btnPanMode').addEventListener('click', () => {
+  pdfPanMode = !pdfPanMode;
+  $('btnPanMode').classList.toggle('on', pdfPanMode);
+  pdfScroll.classList.toggle('pan-mode', pdfPanMode);
+  $('btnPanMode').textContent = pdfPanMode ? '✋ 抓手中' : '✋ 抓手';
+  updateViewInfo();
+});
+$('btnFitPage').addEventListener('click', () => {
+  exitFocus();
+  if (Math.abs(pdfZoom - 1) > 0.001) zoomPdfBy(1 / pdfZoom, 0, 0);
+});
+$('btnExitFocus').addEventListener('click', exitFocus);
+pdfScroll.addEventListener('scroll', onPdfScroll);
+// Ctrl/⌘+滚轮：优先由 DSH 顶层窗口拦截整页缩放并转发固定步长指令（biolit-zoom-intercept），
+// 这里只做这一步 PDF 缩放；未嵌入 DSH 时退回本页自身处理。
+if (window.parent !== window) {
+  window.parent.postMessage({ type: 'biolit-reader-ready' }, '*');
+}
+window.addEventListener('message', (e) => {
+  const d = e.data;
+  if (!d || typeof d !== 'object') return;
+  if (d.type === 'biolit-zoom-intercept') { parentHandlesZoom = true; return; }
+  if (d.type === 'biolit-pdf-zoom') {
+    const r = pdfScroll.getBoundingClientRect();
+    const mx = clamp(Number(d.x) || 0, 0, r.width);
+    const my = clamp(Number(d.y) || 0, 0, r.height);
+    zoomPdfBy(d.dir < 0 ? 1 / 1.06 : 1.06, mx, my);
+  }
+});
+window.addEventListener('wheel', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || parentHandlesZoom) return;
+  const r = pdfScroll.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+  // 必须在本页拦下：iframe 内的 wheel 不会冒泡到父窗口，交给顶层会导致 Ctrl+滚轮完全失效
+  e.preventDefault();
+  e.stopPropagation();
+  e.stopImmediatePropagation();
+  const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  if (!dy) return;
+  // 按帧合并连续滚轮事件，避免节流丢帧造成一跳一跳；单次增量封顶防止暴冲
+  if (!pdfWheelPending) pdfWheelPending = { dy: 0, mx: 0, my: 0 };
+  pdfWheelPending.dy += clamp(dy, -120, 120);
+  pdfWheelPending.mx = clamp(e.clientX - r.left, 0, r.width);
+  pdfWheelPending.my = clamp(e.clientY - r.top, 0, r.height);
+  if (pdfWheelRaf) return;
+  pdfWheelRaf = requestAnimationFrame(() => {
+    pdfWheelRaf = 0;
+    const p = pdfWheelPending; pdfWheelPending = null;
+    if (!p) return;
+    // 小幅、连续、按滚动量成比例：触控板跟手丝滑，高分辨率滚轮单次不超过 6%
+    const factor = clamp(Math.pow(1.0012, -p.dy), 0.94, 1.06);
+    zoomPdfBy(factor, p.mx, p.my);
+  });
+}, { passive: false, capture: true });
+pdfScroll.addEventListener('wheel', (e) => {
+  if (e.ctrlKey || e.metaKey) return;
+  if (!pdfFocus) return;
+  e.preventDefault();
+  const d = pdfPageData[pdfFocus.page];
+  const el = pdfPageEls[pdfFocus.page];
+  if (!d || !el) return;
+  const H = pdfScroll.clientHeight, sTop = pdfScroll.scrollTop;
+  const pageTop = pdfFocus.ty + el.offsetTop * pdfFocus.scale - sTop;
+  const pageBottom = pageTop + d.height * (pdfFit / (pdfRenderFit || pdfFit)) * pdfFocus.scale;
+  const minTy = pdfFocus.ty + (24 - pageBottom);
+  const maxTy = Math.max(minTy, pdfFocus.ty + (H - 24 - pageTop));
+  pdfFocus.ty = clamp(pdfFocus.ty - e.deltaY, minTy, maxTy);
+  applyFocusTransform(false);
+}, { passive: false });
+// Ctrl / 抓手模式 + 鼠标拖拽平移文档（普通模式不改变文本选择行为）
+pdfScroll.addEventListener('mousedown', (e) => {
+  if (!(pdfPanMode || e.ctrlKey || e.metaKey) || e.button !== 0) return;
+  e.preventDefault();
+  pdfPan = { x: e.clientX, y: e.clientY,
+    left: pdfScroll.scrollLeft, top: pdfScroll.scrollTop,
+    tx: pdfFocus ? pdfFocus.tx : 0, ty: pdfFocus ? pdfFocus.ty : 0 };
+  pdfScroll.classList.add('panning');
+});
+window.addEventListener('mousemove', (e) => {
+  if (!pdfPan) return;
+  const dx = e.clientX - pdfPan.x, dy = e.clientY - pdfPan.y;
+  if (pdfFocus) {
+    pdfFocus.tx = pdfPan.tx + dx;
+    pdfFocus.ty = pdfPan.ty + dy;
+    applyFocusTransform(false);
+  } else {
+    pdfScroll.scrollLeft = pdfPan.left - dx;
+    pdfScroll.scrollTop = pdfPan.top - dy;
+  }
+});
+window.addEventListener('mouseup', () => {
+  if (!pdfPan) return;
+  pdfPan = null;
+  pdfScroll.classList.remove('panning');
+});
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey) pdfScroll.classList.add('ctrl-held');
+  if (e.key === 'Escape' && pdfFocus) exitFocus();
+});
+window.addEventListener('keyup', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) pdfScroll.classList.remove('ctrl-held');
+});
+$('reloadPdf').addEventListener('click', async () => {
+  pdfDoc = null; pdfDocUid = '';
+  const old = $('pdfFallback'); if (old) old.remove();
+  await initPdfView();
+});
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  if (pdfFocus) exitFocus(true);
+  resizeTimer = setTimeout(async () => {
+    const cur = state.reading.page || 1;
+    await initPdfView();
+    scrollToPage(cur, false);
+  }, 300);
+});
+$('btnSystem').addEventListener('click', async () => {
+  try { await rpc('open_paper', { uid: state.uid }); }
+  catch (e) { banner('系统应用打开失败：' + e.message); }
+});
+$('btnClose').addEventListener('click', () => {
+  if (window.parent !== window) {
+    window.parent.postMessage({ type: 'biolit-close-reader' }, '*');
+  } else {
+    // 顶层打开时绝不调用 window.close()（可能连带关闭 DSH 主窗口），改为返回 DSH 首页
+    try { window.location.assign(location.origin + '/'); } catch {}
+  }
+});
+document.querySelectorAll('[data-struct]').forEach((el) => el.addEventListener('input', scheduleSave));
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+$('addExcerpt').addEventListener('click', async () => {
+  const quote = $('exQuote').value.trim();
+  const comment = $('exComment').value.trim();
+  const ok = await addExcerptQuote(quote, comment, $('exPage').value);
+  if (ok) { $('exQuote').value = ''; $('exComment').value = ''; syncExcerptPage(true); }
+});
+$('btnSelFill').addEventListener('click', () => {
+  if (!selPicked) return;
+  const picked = selPicked;
+  const key = picked.page + '|' + picked.text;
+  const alreadyFilled = autoFillEnabled && key === autoFillLastKey;
+  cancelAutoFill();
+  autoFillLastKey = key;
+  hideSelBar();
+  if (alreadyFilled) { toast('本次选区已自动填入，无需重复点击'); return; }
+  fillSelectionToField(picked);
+});
+$('btnSelExcerpt').addEventListener('click', async () => {
+  if (!selPicked) return;
+  const picked = selPicked;
+  cancelAutoFill();
+  autoFillLastKey = picked.page + '|' + picked.text;
+  hideSelBar();
+  const ok = await addExcerptQuote(picked.text, '', picked.page);
+  if (ok) banner('已存为摘录 · 第 ' + picked.page + ' 页');
+});
+$('btnSelAsk').addEventListener('click', () => {
+  if (!selPicked) return;
+  $('askExcerpt').value = selPicked.text;
+  cancelAutoFill();
+  autoFillLastKey = selPicked.page + '|' + selPicked.text;
+  hideSelBar();
+  switchTab('ai');
+  autoGrow($('askExcerpt'));
+  $('askQuestion').focus();
+  $('askExcerpt').scrollIntoView({ block: 'nearest' });
+});
+$('btnSelCopy').addEventListener('click', async () => {
+  if (!selPicked) return;
+  const ok = await copyTextToClipboard(selPicked.text);
+  cancelAutoFill();
+  autoFillLastKey = selPicked.page + '|' + selPicked.text;
+  hideSelBar();
+  toast(ok ? '已复制选中文字 · ' + selPicked.text.length + ' 字' : '复制失败，请重试');
+});
+$('glossarySearch').addEventListener('input', renderGlossary);
+$('btnGlossaryRefresh').addEventListener('click', () => loadGlossary(state.uid));
+pdfScroll.addEventListener('scroll', hideSelBar, { passive: true });
+pdfScroll.addEventListener('mousedown', (e) => {
+  if (e.target && e.target.closest && e.target.closest('#selBar')) return;
+  autoFillLastKey = ''; autoTrLastKey = '';
+  hideSelBar();
+});
+let notesCtl = null, summaryCtl = null, askCtl = null, trCtl = null;
+function controllerOf() {
+  const c = new AbortController();
+  return c;
+}
+$('btnAiNotesCancel').addEventListener('click', () => { if (notesCtl) notesCtl.abort(); });
+$('btnSummaryCancel').addEventListener('click', () => { if (summaryCtl) summaryCtl.abort(); });
+$('btnAskCancel').addEventListener('click', () => { if (askCtl) askCtl.abort(); });
+$('btnTrCancel').addEventListener('click', () => {
+  if (trCtl) trCtl.abort();
+  if (autoTrCtl) autoTrCtl.abort();
+});
+$('btnAiNotes').addEventListener('click', async () => {
+  const btn = $('btnAiNotes');
+  const cancelBtn = $('btnAiNotesCancel');
+  if (notesCtl) notesCtl.abort();
+  const controller = controllerOf();
+  notesCtl = controller;
+  btn.disabled = true; btn.textContent = '✦ 正在起草结构化笔记…';
+  cancelBtn.style.display = ''; cancelBtn.disabled = false;
+  $('notesStatus').textContent = '';
+  banner('');
+  showProgress('正在读取论文正文…');
+  try {
+    await flushSave();
+    setProgressLabel('AI 正在分析并撰写结构化笔记…');
+    const r = await rpc('ai_read_notes', { uid: state.uid, overwrite: false }, 180000, controller.signal);
+    if (r && r.skipped) {
+      doneProgress('无需重新生成');
+      $('notesStatus').textContent = r.message || '字段已有内容，未调用 AI';
+      return;
+    }
+    const filled = Array.isArray(r.filled) ? r.filled.length : 0;
+    const rd = await rpc('get_reading', { uid: state.uid }, 60000, controller.signal);
+    state.reading.structured = { ...(rd.reading.structured || {}), ...parseNoteMarkdown(rd.note || '') };
+    renderNotes();
+    doneProgress('结构化笔记已生成并保存');
+    $('notesStatus').textContent = '已填入 ' + filled + ' 项；已有内容保留，已同步 .md 笔记';
+  } catch (e) {
+    if (e && e.cancelled) { failProgress('已取消'); banner('已取消'); }
+    else { failProgress('结构化笔记生成失败'); banner('结构化笔记生成失败：' + e.message); }
+  } finally {
+    if (notesCtl === controller) notesCtl = null;
+    cancelBtn.style.display = 'none';
+    btn.disabled = false; btn.textContent = '✦ AI 生成结构化笔记';
+  }
+});
+$('btnSummary').addEventListener('click', async () => {
+  const btn = $('btnSummary');
+  const cancelBtn = $('btnSummaryCancel');
+  if (summaryCtl) summaryCtl.abort();
+  const controller = controllerOf();
+  summaryCtl = controller;
+  btn.disabled = true; btn.textContent = '✦ 正在生成速读卡…';
+  cancelBtn.style.display = ''; cancelBtn.disabled = false;
+  banner('');
+  showProgress('正在读取论文正文…');
+  try {
+    await flushSave();
+    setProgressLabel('AI 正在生成速读卡…');
+    const r = await rpc('ai_read_summary', { uid: state.uid }, 180000, controller.signal);
+    state.reading.summary = r.summary;
+    renderSummary();
+    const rd = await rpc('get_reading', { uid: state.uid }, 60000, controller.signal);
+    state.reading.structured = { ...(rd.reading.structured || {}), ...parseNoteMarkdown(rd.note || '') };
+    renderNotes();
+    doneProgress('速读卡已生成，要点已带入笔记空字段');
+  } catch (e) {
+    if (e && e.cancelled) { failProgress('已取消'); banner('已取消'); }
+    else { failProgress('速读卡生成失败'); banner('速读卡生成失败：' + e.message); }
+  } finally {
+    if (summaryCtl === controller) summaryCtl = null;
+    cancelBtn.style.display = 'none';
+    btn.disabled = false; btn.textContent = '✦ 生成速读卡';
+  }
+});
+$('btnAsk').addEventListener('click', async () => {
+  const q = $('askQuestion').value.trim();
+  if (!q) { banner('请先输入问题'); return; }
+  const btn = $('btnAsk');
+  const cancelBtn = $('btnAskCancel');
+  if (askCtl) askCtl.abort();
+  const controller = controllerOf();
+  askCtl = controller;
+  btn.disabled = true; btn.textContent = '✦ 分析中…';
+  cancelBtn.style.display = ''; cancelBtn.disabled = false;
+  banner(''); showProgress('正在检索相关页并分析…');
+  const box = $('askOut');
+  box.innerHTML = '<div class="card"><div class="answer" data-answer-stream="1" style="white-space:pre-wrap"></div>' +
+    '<div class="card-meta" data-answer-meta="1" style="margin-top:6px"></div></div>';
+  const answerEl = box.querySelector('[data-answer-stream]');
+  const metaEl = box.querySelector('[data-answer-meta]');
+  let received = '';
+  let cachedHit = false;
+  try {
+    const r = await streamRpc('ai_read_ask_stream', {
+      uid: state.uid, question: q,
+      mode: $('askMode').value, excerpt: $('askExcerpt').value.trim(),
+    }, {
+      signal: controller.signal,
+      onMeta: (m) => {
+        cachedHit = !!m.cached;
+        setProgressLabel(cachedHit ? '已命中缓存' : 'AI 正在生成回答…');
+        if (metaEl && m.provider) {
+          metaEl.textContent = '模型：' + m.provider + ' / ' + m.model +
+            (Array.isArray(m.pages) && m.pages.length ? ' · 检索页：p.' + m.pages.join(', p.') : '')
+        }
+      },
+      onDelta: (text) => {
+        received += text;
+        if (answerEl) answerEl.textContent = received;
+        setProgressDetail('已收到 ' + received.length + ' 字');
+      },
+    });
+    const ans = String((r && r.answer) || received || '');
+    renderAnswer(ans, r && r.pages_used);
+    doneProgress(cachedHit ? '已命中缓存' : '回答完成');
+  } catch (e) {
+    if (e && e.cancelled) {
+      failProgress('已取消');
+      if (box) box.innerHTML = '<div class="card"><div class="answer" style="color:var(--muted)">已取消</div></div>';
+      banner('已取消');
+    } else {
+      failProgress('提问失败'); banner('提问失败：' + e.message);
+    }
+  } finally {
+    if (askCtl === controller) askCtl = null;
+    cancelBtn.style.display = 'none';
+    btn.disabled = false; btn.textContent = '✦ 提问';
+  }
+});
+let lastTranslation = '', lastTranslationPair = null;
+let autoTrCtl = null;
+function updateTrCancelVisibility() {
+  const el = $('btnTrCancel');
+  if (el) el.style.display = (trCtl || autoTrCtl) ? '' : 'none';
+}
+async function runTranslate() {
+  ++autoTrSeq;
+  const btn = $('btnTrText');
+  const text = $('trInput').value.trim();
+  if (!text) { banner('请先粘贴要翻译的英文片段'); return; }
+  if (trCtl) trCtl.abort();
+  if (autoTrCtl) { autoTrCtl.abort(); autoTrCtl = null; }
+  const controller = controllerOf();
+  trCtl = controller;
+  updateTrCancelVisibility();
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = '✦ 翻译中…';
+  banner(''); showProgress('AI 正在翻译…');
+  const box = $('trOut');
+  box.innerHTML = '<div class="card"><div class="card-head"><span>译文</span>' +
+    '<span class="badge">自定义片段</span></div>' +
+    '<div class="answer" data-tr-stream="1" style="white-space:pre-wrap"></div></div>';
+  const answerEl = box.querySelector('[data-tr-stream]');
+  let received = '';
+  let chunkTexts = [];
+  let cachedHit = false;
+  const page = state.reading.page || 1;
+  try {
+    const r = await streamRpc('ai_translate_stream', {
+      uid: state.uid, mode: 'text', page, text,
+    }, {
+      signal: controller.signal,
+      onMeta: (m) => {
+        cachedHit = !!m.cached;
+        if (cachedHit) setProgressLabel('已命中缓存');
+        if (m.chunks > 1) {
+          chunkTexts = new Array(m.chunks);
+          setProgressDetail('0/' + m.chunks + ' 块');
+        }
+      },
+      onDelta: (t) => {
+        received += t;
+        if (answerEl) answerEl.textContent = received;
+        setProgressDetail('已收到 ' + received.length + ' 字');
+      },
+      onChunk: (c) => {
+        chunkTexts[c.index] = c.text || '';
+        received = chunkTexts.filter((x) => x !== undefined).join('\n');
+        if (answerEl) answerEl.textContent = received;
+        const got = chunkTexts.filter((x) => x !== undefined).length;
+        setProgressDetail(got + '/' + c.total + ' 块');
+        if (c.total) setProgressPercent(Math.round(got / c.total * 100));
+      },
+    });
+    lastTranslation = r.translation || received;
+    lastTranslationPair = { page, source: text, translation: lastTranslation };
+    banner('');
+    box.innerHTML = '<div class="card"><div class="card-head"><span>译文</span>' +
+      '<span class="badge">自定义片段</span>' +
+      '<button class="btn small" data-tr-pin="1" style="margin-left:auto">⭐ 固定</button></div>' +
+      '<div class="answer">' + fmtCites(lastTranslation) + '</div></div>';
+    bindCites(box);
+    const pinBtn = box.querySelector('[data-tr-pin]');
+    if (pinBtn) pinBtn.addEventListener('click', () => pinTranslation(lastTranslationPair));
+    doneProgress(cachedHit ? '已命中缓存' : '翻译完成');
+  } catch (e) {
+    if (e && e.cancelled) { failProgress('已取消'); banner('已取消'); }
+    else { failProgress('翻译失败'); banner('翻译失败：' + e.message); }
+  } finally {
+    if (trCtl === controller) trCtl = null;
+    btn.disabled = false; btn.textContent = old;
+    updateTrCancelVisibility();
+  }
+}
+// —— 左侧 PDF 划选即译：无需复制粘贴 ——
+function nodeToEl(node) {
+  return node && node.nodeType === 3 ? node.parentElement : node;
+}
+function edgeTextNode(root, fromEnd) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let n, found = null;
+  while ((n = walker.nextNode())) if (n.textContent && n.textContent.trim()) {
+    found = n;
+    if (!fromEnd) break;
+  }
+  return found;
+}
+// 选区只允许落在同一页的文本层内；跨页/越界时裁回起拖页，避免整篇论文被串选
+function clipPdfSelectionToOnePage() {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
+  const range = sel.getRangeAt(0);
+  const anchorEl = nodeToEl(sel.anchorNode);
+  const layer = anchorEl && anchorEl.closest ? anchorEl.closest('.text-layer') : null;
+  if (!layer) return false;
+  const startIn = layer.contains(range.startContainer);
+  const endIn = layer.contains(range.endContainer);
+  if (startIn && endIn) return true;
+  const clipped = range.cloneRange();
+  if (!startIn) {
+    const first = edgeTextNode(layer, false);
+    if (!first) return false;
+    clipped.setStart(first, 0);
+  }
+  if (!endIn) {
+    const last = edgeTextNode(layer, true);
+    if (!last) return false;
+    clipped.setEnd(last, last.textContent.length);
+  }
+  try { sel.removeAllRanges(); sel.addRange(clipped); } catch { return false; }
+  return true;
+}
+function lockPdfSelectionLayer(layer) {
+  pdfScroll.classList.toggle('select-lock', !!layer);
+  pdfScroll.querySelectorAll('.text-layer.pdf-selecting').forEach((el) => {
+    if (el !== layer) el.classList.remove('pdf-selecting');
+  });
+  if (layer) layer.classList.add('pdf-selecting');
+}
+function pdfTextSelection() {
+  clipPdfSelectionToOnePage();
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const range = sel.getRangeAt(0);
+  const node = nodeToEl(sel.anchorNode);
+  const tl = node && node.closest ? node.closest('.text-layer') : null;
+  if (!tl || !tl.contains(range.startContainer) || !tl.contains(range.endContainer)) return null;
+  const text = String(range.toString() || '')
+    .replace(/([A-Za-z])-\s*\n\s*([A-Za-z])/g, '$1$2')
+    .replace(/\s+/g, ' ').trim();
+  if (text.length < 4 || !/[A-Za-z\u4e00-\u9fff]/.test(text)) return null;
+  const pageEl = tl.closest('.pdf-page');
+  const page = Math.max(1, parseInt(pageEl && pageEl.dataset.page, 10) || state.reading.page || 1);
+  return { text, page };
+}
+function scheduleSelectionTranslate() {
+  clearTimeout(autoTrTimer);
+  clearTimeout(autoFillTimer);
+  if (pdfPan || !pdfDoc) { hideSelBar(); return; }
+  const picked = pdfTextSelection();
+  if (picked) showSelBar(picked);
+  else {
+    hideSelBar(); autoFillLastKey = ''; autoTrLastKey = ''; updateSelFillStatus();
+    if (autoTrCtl) { autoTrCtl.abort(); autoTrCtl = null; ++autoTrSeq; updateTrCancelVisibility(); }
+    return;
+  }
+  const key = picked.page + '|' + picked.text;
+  if (autoFillEnabled && key !== autoFillLastKey) {
+    autoFillTimer = setTimeout(() => {
+      if (autoFillEnabled) fillSelectionToField(picked);
+    }, 260);
+  }
+  if (autoTrEnabled && key !== autoTrLastKey) {
+    // A new selection must stop the previous in-flight translation on the host too.
+    if (autoTrCtl) { autoTrCtl.abort(); autoTrCtl = null; ++autoTrSeq; updateTrCancelVisibility(); }
+    clearTimeout(autoTrTimer);
+    autoTrTimer = setTimeout(() => {
+      autoTrLastKey = key;
+      runSelectionTranslate(picked.text, picked.page);
+    }, 320);
+  }
+}
+async function runSelectionTranslate(text, page) {
+  const seq = ++autoTrSeq;
+  const source = text.length > 3000 ? text.slice(0, 3000) + '…' : text;
+  if (autoTrCtl) autoTrCtl.abort();
+  const controller = new AbortController();
+  autoTrCtl = controller;
+  updateTrCancelVisibility();
+  $('trInput').value = source;
+  $('autoTrStatus').textContent = '翻译中…';
+  showProgress('AI 正在翻译…');
+  $('trOut').innerHTML = '<div class="card">' +
+    '<div class="card-head"><span><i class="tr-dot busy"></i>选中即译</span><span class="badge">第 ' + page + ' 页 · 翻译中…</span></div>' +
+    '<div class="answer" data-tr-stream="1" style="color:var(--muted);white-space:pre-wrap"></div></div>';
+  const answerEl = $('trOut').querySelector('[data-tr-stream]');
+  let received = '';
+  let chunkTexts = [];
+  let cachedHit = false;
+  try {
+    const r = await streamRpc('ai_translate_stream', {
+      uid: state.uid, mode: 'text', page, text: source,
+    }, {
+      signal: controller.signal,
+      onMeta: (m) => {
+        cachedHit = !!m.cached;
+        if (cachedHit) setProgressLabel('已命中缓存');
+        if (m.chunks > 1) {
+          chunkTexts = new Array(m.chunks);
+          setProgressDetail('0/' + m.chunks + ' 块');
+        }
+      },
+      onDelta: (t) => {
+        received += t;
+        if (answerEl) answerEl.textContent = received;
+        setProgressDetail('已收到 ' + received.length + ' 字');
+      },
+      onChunk: (c) => {
+        chunkTexts[c.index] = c.text || '';
+        received = chunkTexts.filter((x) => x !== undefined).join('\n');
+        if (answerEl) answerEl.textContent = received;
+        const got = chunkTexts.filter((x) => x !== undefined).length;
+        setProgressDetail(got + '/' + c.total + ' 块');
+        if (c.total) setProgressPercent(Math.round(got / c.total * 100));
+      },
+    });
+    if (seq !== autoTrSeq) return;
+    lastTranslation = r.translation || received;
+    lastTranslationPair = { page, source: text, translation: lastTranslation };
+    let termHtml = '';
+    const abbrMatch = String(text || '').trim().match(/^[A-Z]{2,12}(?:-[A-Z0-9]{1,6})?$/);
+    if (abbrMatch) {
+      const hit = glossaryCache.find((g) => g.abbr.toLowerCase() === abbrMatch[0].toLowerCase());
+      if (hit) termHtml = '<div class="term-hint">术语速查：<strong>' + esc(hit.abbr) + '</strong> = ' +
+        esc(hit.full || '') + (hit.note ? '（' + esc(hit.note) + '）' : '') + '</div>';
+    }
+    $('trOut').innerHTML = '<div class="card">' +
+      '<div class="card-head"><span><i class="tr-dot"></i>选中即译</span><span class="badge">第 ' + page + ' 页</span>' +
+      '<button class="btn small" data-tr-pin="1" style="margin-left:auto">⭐ 固定</button>' +
+      '<button class="btn small" data-tr-note="1">存入笔记</button></div>' +
+      '<div class="answer">' + fmtCites(lastTranslation) + '</div>' + termHtml + '</div>';
+    bindCites($('trOut'));
+    const pinBtn = $('trOut').querySelector('[data-tr-pin]');
+    if (pinBtn) pinBtn.addEventListener('click', () => pinTranslation(lastTranslationPair));
+    const noteBtn = $('trOut').querySelector('[data-tr-note]');
+    if (noteBtn) noteBtn.addEventListener('click', () => $('btnTrNote').click());
+    $('autoTrStatus').textContent = '已翻译';
+    banner('');
+    doneProgress(cachedHit ? '已命中缓存' : '翻译完成');
+  } catch (e) {
+    if (seq !== autoTrSeq) return;
+    if (e && e.cancelled) {
+      $('autoTrStatus').textContent = '已取消';
+      $('trOut').innerHTML = '<div class="card"><div class="card-head"><span>选中即译</span><span class="badge">第 ' + page + ' 页 · 已取消</span></div></div>';
+      failProgress('已取消');
+      return;
+    }
+    $('trOut').innerHTML = '<div class="card">' +
+      '<div class="card-head"><span>选中即译</span><span class="badge">第 ' + page + ' 页 · 失败</span></div>' +
+      '<div class="answer" style="color:var(--warn)">翻译失败：' + esc(e.message) + '</div>' +
+      '<div class="row" style="margin-top:8px"><button class="btn small primary" id="btnTrRetry">重试</button></div></div>';
+    $('autoTrStatus').textContent = '翻译失败，可重试';
+    failProgress('翻译失败');
+    const retry = $('btnTrRetry');
+    if (retry) retry.addEventListener('click', () => runTranslate());
+  } finally {
+    if (autoTrCtl === controller) autoTrCtl = null;
+    updateTrCancelVisibility();
+  }
+}
+const chkAutoTranslate = $('chkAutoTranslate');
+try { autoTrEnabled = localStorage.getItem('biolit-reader-auto-translate') === '1'; } catch {}
+chkAutoTranslate.checked = autoTrEnabled;
+if (!autoTrEnabled) $('autoTrStatus').textContent = '默认关闭';
+chkAutoTranslate.addEventListener('change', () => {
+  autoTrEnabled = chkAutoTranslate.checked;
+  try { localStorage.setItem('biolit-reader-auto-translate', autoTrEnabled ? '1' : '0'); } catch {}
+  $('autoTrStatus').textContent = autoTrEnabled ? '已开启' : '已关闭';
+  if (!autoTrEnabled) {
+    clearTimeout(autoTrTimer);
+    if (autoTrCtl) { autoTrCtl.abort(); autoTrCtl = null; ++autoTrSeq; updateTrCancelVisibility(); }
+  }
+});
+const chkAutoFill = $('chkAutoFill');
+try { autoFillEnabled = localStorage.getItem('biolit-reader-auto-fill') === '1'; } catch {}
+chkAutoFill.checked = autoFillEnabled;
+updateSelFillStatus();
+chkAutoFill.addEventListener('change', () => {
+  autoFillEnabled = chkAutoFill.checked;
+  try { localStorage.setItem('biolit-reader-auto-fill', autoFillEnabled ? '1' : '0'); } catch {}
+  updateSelFillStatus(autoFillEnabled ? null : '自动填写已关闭；仍可点划选浮条「↓ 填入当前栏」');
+});
+document.querySelector('.right').addEventListener('focusin', (e) => {
+  const el = e.target;
+  if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') && el.type !== 'number' && el.closest('.pane.active')) {
+    selFillTarget = el;
+    updateSelFillStatus();
+  }
+});
+// 起拖时锁定本页文本层：跨页拖动不会把下一页/另一栏的文字串选进来
+pdfScroll.addEventListener('mousedown', (e) => {
+  if (e.button !== 0 || e.ctrlKey || e.metaKey || pdfPanMode) return;
+  const el = nodeToEl(e.target);
+  const layer = el && el.closest ? el.closest('.text-layer') : null;
+  if (layer) lockPdfSelectionLayer(layer);
+}, true);
+window.addEventListener('mouseup', () => unlockPdfSelectionLayer());
+window.addEventListener('blur', () => unlockPdfSelectionLayer());
+function unlockPdfSelectionLayer() { lockPdfSelectionLayer(null); }
+let selChangeRaf = 0;
+document.addEventListener('selectionchange', () => {
+  if (selChangeRaf || pdfPan) return;
+  selChangeRaf = requestAnimationFrame(() => {
+    selChangeRaf = 0;
+    clipPdfSelectionToOnePage();
+  });
+});
+pdfScroll.addEventListener('mouseup', scheduleSelectionTranslate);
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'Shift' || e.key.startsWith('Arrow')) scheduleSelectionTranslate();
+});
+// —— 左侧选区支持 Ctrl+C / Ctrl+V，不必右键 ——
+let copyToastTimer = 0;
+function toast(msg) {
+  const el = $('copyToast');
+  el.textContent = msg || '';
+  el.classList.add('show');
+  clearTimeout(copyToastTimer);
+  copyToastTimer = setTimeout(() => el.classList.remove('show'), 1600);
+}
+async function copyTextToClipboard(text) {
+  const sel = window.getSelection();
+  const saved = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    }
+  } catch {}
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      ok = document.execCommand('copy');
+      ta.remove();
+    } catch {}
+  }
+  if (saved && sel) { try { sel.removeAllRanges(); sel.addRange(saved); } catch {} }
+  return ok;
+}
+function isEditableTarget(el) {
+  return !!(el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable));
+}
+window.addEventListener('keydown', async (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (key !== 'c' && key !== 'v') return;
+  if (key === 'c') {
+    // 只要选区来自左侧 PDF 文本层，就优先复制 PDF 选区（即使焦点还留在右侧输入框）
+    const picked = pdfTextSelection();
+    if (!picked) return;
+    e.preventDefault();
+    const ok = await copyTextToClipboard(picked.text);
+    toast(ok ? '已复制选中文字 · ' + picked.text.length + ' 字' : '复制失败，请重试');
+    return;
+  }
+  // Ctrl+V：焦点在输入框内时交给浏览器原生粘贴；否则按右侧当前面板落到对应输入框
+  if (isEditableTarget(document.activeElement)) return;
+  if (!navigator.clipboard || !navigator.clipboard.readText) return;
+  e.preventDefault();
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch { return; }
+  if (!text || !text.trim()) return;
+  const activeTab = document.querySelector('.tab.active');
+  const tab = activeTab ? activeTab.dataset.tab : '';
+  let target = null, label = '';
+  if (tab === 'translate') { target = $('trInput'); label = '翻译片段'; }
+  else if (tab === 'ai') { target = $('askExcerpt'); label = '解读片段'; }
+  else { target = $('exQuote'); label = '摘录原文'; switchTab('excerpts'); }
+  if (!target) return;
+  target.value = (target.value ? target.value.trimEnd() + '\n' : '') + text;
+  autoGrow(target);
+  target.focus();
+  toast('已粘贴到' + label);
+});
+$('btnTrText').addEventListener('click', () => runTranslate());
+$('btnTrCopy').addEventListener('click', async () => {
+  if (!lastTranslation) { banner('还没有译文可复制'); return; }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(lastTranslation);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = lastTranslation; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    }
+    banner('译文已复制到剪贴板');
+  } catch (e) { banner('复制失败：' + e.message); }
+});
+$('btnTrNote').addEventListener('click', () => addTranslationPairToNotes(lastTranslationPair));
+function addNoteCard() {
+  state.reading.custom_notes = state.reading.custom_notes || [];
+  state.reading.custom_notes.unshift({
+    id: noteId(), kind: 'note', title: '新笔记', text: '',
+    created_at: new Date().toISOString(),
+  });
+  renderCustomNotes();
+  scheduleSave();
+  const first = $('customNotes').querySelector('[data-note-title="0"]');
+  if (first) { first.focus(); first.select(); }
+  const box = $('customNotes');
+  if (box) box.scrollIntoView({ block: 'nearest' });
+}
+$('btnAddNote').addEventListener('click', addNoteCard);
+$('btnAddNoteHere').addEventListener('click', addNoteCard);
+document.querySelectorAll('.chip[data-q]').forEach((el) => el.addEventListener('click', () => {
+  $('askQuestion').value = el.dataset.q;
+  $('btnAsk').click();
+}));
+const splitter = $('splitter'), work = $('work'), leftPane = $('leftPane');
+let dragging = false;
+splitter.addEventListener('pointerdown', (e) => {
+  dragging = true; splitter.setPointerCapture(e.pointerId); e.preventDefault();
+});
+splitter.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const rect = work.getBoundingClientRect();
+  const pct = Math.min(75, Math.max(28, (e.clientX - rect.left) / rect.width * 100));
+  leftPane.style.width = pct + '%';
+});
+splitter.addEventListener('pointerup', () => { dragging = false; });
+window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); flushSave(); }
+});
+window.addEventListener('beforeunload', () => { if (saveTimer) flushSave(); });
+
+// —— 菜单显隐 ——
+let menuHidden = false;
+function applyLayout() {
+  leftPane.style.width = '';
+  work.classList.toggle('menu-hidden', menuHidden);
+  $('btnToggleMenu').textContent = menuHidden ? '◨ 显示菜单' : '◧ 隐藏菜单';
+  $('btnToggleMenu').classList.toggle('on', menuHidden);
+}
+function relayoutPdf() {
+  const cur = state.reading.page || 1;
+  setTimeout(async () => {
+    if (pdfFocus) exitFocus(true);
+    await initPdfView();
+    scrollToPage(cur, false);
+  }, 60);
+}
+$('btnToggleMenu').addEventListener('click', () => {
+  menuHidden = !menuHidden;
+  applyLayout();
+  relayoutPdf();
+});
+load();
+</script>
+</body>
+</html>

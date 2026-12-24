@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "title": "Nova 1.0",
+    "description": "Nova 1.0（BioLit 论文库）：在 DSH 左侧栏提供科研人专用的个人论文库——分类树浏览、PDF 上传与 AI 归类、精读台（SSE 流式问答/术语讲解/翻译）、全文检索、引用导出、术语表与项目；内置独立 Python 运行时；极速/精读两档模型；支持可选 Embedding 语义预筛（BYOK 或本地轻量 ONNX 模型）。",
+    "detail": "docs/DETAIL.md"
+  },
+  "panel": "Nova 1.0"
+}

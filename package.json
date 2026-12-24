@@ -1,0 +1,85 @@
+{
+  "name": "dsh-bio-library",
+  "version": "1.0.0",
+  "description": "Nova 1.0 — BioLit personal research paper library for DeepSeek Harness (DSH): PDF import, AI classification, close-reading workspace, full-text search, structured notes and citation export.",
+  "license": "MIT",
+  "author": "BioLit Contributors",
+  "homepage": "https://github.com/yumo0707/dsh-bio-library#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yumo0707/dsh-bio-library.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yumo0707/dsh-bio-library/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "biolit",
+    "paper-library",
+    "literature",
+    "research",
+    "pdf",
+    "notes",
+    "citation"
+  ],
+  "engines": {
+    "dsh": ">=0.3.0-rc.2"
+  },
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "sync.js",
+    "themes.js",
+    "embedding.js",
+    "glossary-builtin.js",
+    "reader.html",
+    "worker.py",
+    "cordis.patch.yml",
+    "taxonomy.yaml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "settings.json",
+    "vendor/pdf.min.js",
+    "vendor/pdf.worker.min.js",
+    "vendor/runtime-1.31.1/**",
+    "vendor/models/**",
+    "python-lib/biolit/*.py",
+    "reading-store.js",
+    "tests/**",
+    "scripts/render_taxonomy_doc.py",
+    "runtime/python/**",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "react": "^18.0.0"
+  }
+}
