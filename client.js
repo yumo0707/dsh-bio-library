@@ -3868,7 +3868,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
                   disabled: updateCheck && updateCheck.state === 'checking',
                   onClick: checkUpdate,
                 }, updateCheck && updateCheck.state === 'checking' ? '检测中…' : '检测最新版本'),
-                updateCheck && updateCheck.state === 'current' ? h('span', { className: 'bib-msg ok', style: { margin: 0 } }, '已是最新版本（v' + updateCheck.rel.version + '）') : null,
+                updateCheck && updateCheck.state === 'current' ? h('span', { className: 'bib-msg ok', style: { margin: 0 } }, '已是最新版本（v' + VERSION + '）') : null,
                 updateCheck && updateCheck.state === 'error' ? h('span', { className: 'bib-msg error', style: { margin: 0 } }, '检测失败，请检查网络后重试') : null,
                 updateCheck && updateCheck.state === 'newer' ? h('span', { className: 'bib-hint', style: { margin: 0 } }, '发现新版本 v' + updateCheck.rel.version) : null,
                 updateCheck && updateCheck.state === 'newer' ? h('a', {
