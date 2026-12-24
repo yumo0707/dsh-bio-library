@@ -1,4 +1,4 @@
-# Nova 1.0 · BioLit 论文库 · 科研人专用（DSH 插件 `dsh-bio-library`）
+# BioLit 论文库 · 科研人专用（DSH 插件 `dsh-bio-library`）
 
 在 DSH 安装：打开侧栏 **插件 → 添加插件 → 发现**（或「添加插件」直接输入包名），搜索并安装 `dsh-bio-library`，启用后重启 DSH；也可在命令行执行 `dsh plugin --profile desktop add dsh-bio-library`。离线场景可在「添加插件」粘贴 `dsh-bio-library-<版本>.tgz` 的绝对路径。
 

@@ -1,7 +1,7 @@
 {
   "name": "dsh-bio-library",
-  "version": "1.0.0",
-  "description": "Nova 1.0 — BioLit personal research paper library for DeepSeek Harness (DSH): PDF import, AI classification, close-reading workspace, full-text search, structured notes and citation export.",
+  "version": "1.0.1",
+  "description": "BioLit — personal research paper library for DeepSeek Harness (DSH): PDF import, AI classification, close-reading workspace, full-text search, structured notes and citation export.",
   "license": "MIT",
   "author": "BioLit Contributors",
   "homepage": "https://github.com/yumo0707/dsh-bio-library#readme",

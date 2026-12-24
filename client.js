@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    const VERSION = '1.0.0'
+    const VERSION = '1.0.1'
 const RPC_BASE = '/_dsh/dsh-bio-library'
     const PANEL_ID = 'biolit'
     const READER_PANEL_ID = 'biolit-reader'
@@ -64,8 +64,8 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
 
     const messages = {
       en: {
-        panel: 'Nova 1.0',
-        title: 'Nova 1.0 · Paper Library',
+        panel: 'BioLit',
+        title: 'BioLit · Paper Library',
         refresh: 'Refresh',
         addPdfs: 'Add PDFs',
         addCategory: 'Add category',
@@ -253,8 +253,8 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
         glossaryHint: 'Click a term to expand; explanations are saved once and reused.',
       },
       zh: {
-        panel: 'Nova 1.0',
-        title: 'Nova 1.0 · 个人论文库',
+        panel: 'BioLit',
+        title: 'BioLit · 个人论文库',
         refresh: '刷新',
         addPdfs: '添加论文 PDF',
         addCategory: '添加分类',
