@@ -1595,22 +1595,24 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
         onClick: locate,
       },
         h('div', { className: 'bib-card-title' }, paper.title || paper.uid),
-        paper.summary_worth ? h('div', { className: 'bib-worth-line' },
+        h('div', { className: 'bib-worth-line' },
           h('span', { className: 'bib-worth-wrap' },
             h('button', {
               type: 'button',
-              className: 'bib-worth-badge ' + paper.summary_worth + (paper.summary_worth_manual ? ' manual' : ''),
-              title: (WORTH_OPTIONS.find((o) => o.value === paper.summary_worth) || WORTH_OPTIONS[1]).hint
-                + (paper.summary_worth_manual
-                  ? '（人工设定' + (paper.summary_ai_worth ? '，AI 原评级：' + (WORTH_LABELS[paper.summary_ai_worth] || paper.summary_ai_worth) : '') + '）'
-                  : '（AI 速读卡判断）')
+              className: 'bib-worth-badge ' + (paper.summary_worth || 'medium') + (paper.summary_worth_manual ? ' manual' : ''),
+              title: (WORTH_OPTIONS.find((o) => o.value === (paper.summary_worth || 'medium')) || WORTH_OPTIONS[1]).hint
+                + (!paper.summary_worth
+                  ? '（默认评级，生成 AI 速读卡后自动更新）'
+                  : paper.summary_worth_manual
+                    ? '（人工设定' + (paper.summary_ai_worth ? '，AI 原评级：' + (WORTH_LABELS[paper.summary_ai_worth] || paper.summary_ai_worth) : '') + '）'
+                    : '（AI 速读卡判断）')
                 + '\n点击可手动切换高价值 / 中 / 低优先，或恢复 AI 评级',
               onClick: stop(() => setWorthOpen((v) => !v)),
             }, paper.summary_worth === 'high' ? '高价值' : paper.summary_worth === 'low' ? '低优先' : '中'),
             worthOpen ? h('span', { className: 'bib-worth-picker' },
               WORTH_OPTIONS.map((o) => h('button', {
                 key: o.value, type: 'button', title: o.hint,
-                className: 'bib-worth-opt' + (paper.summary_worth === o.value ? ' on' : ''),
+                className: 'bib-worth-opt' + ((paper.summary_worth || 'medium') === o.value ? ' on' : ''),
                 onClick: stop(() => { setWorthOpen(false); if (onWorthChange) onWorthChange(paper, o.value) }),
               }, o.label)),
               paper.summary_worth_manual ? h('button', {
@@ -1623,7 +1625,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
           !worthOpen && paper.summary_verdict ? h('span', {
             className: 'bib-worth-verdict', title: paper.summary_verdict,
           }, paper.summary_verdict) : null
-        ) : null,
+        ),
         h('div', { className: 'bib-card-meta' },
           meta.join('  ·  '),
           paper.primary_category ? h('span', null,
