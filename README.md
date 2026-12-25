@@ -1,6 +1,8 @@
 # BioLit 论文库 · 科研人专用（DSH 插件 `dsh-bio-library`）
 
-在 DSH 安装：打开侧栏 **插件 → 添加插件 → 发现**（或「添加插件」直接输入包名），搜索并安装 `dsh-bio-library`，启用后重启 DSH；也可在命令行执行 `dsh plugin --profile desktop add dsh-bio-library`。离线场景可在「添加插件」粘贴 `dsh-bio-library-<版本>.tgz` 的绝对路径。
+在 DSH 安装（推荐，桌面应用）：打开侧栏 **插件** 页 → 点 **添加插件** → 在「包名或地址」输入 `dsh-bio-library`（或精确版本 `dsh-bio-library@1.0.1`）→ 安装 → 立即启用 → 重启 DSH。离线场景在同一个输入框粘贴 `dsh-bio-library-<版本>.tgz` 的绝对路径即可。
+
+> 命令行安装只适用于命令行启动的 DSH（web profile）：`dsh plugin --profile web add dsh-bio-library`。**不要在 DSH 桌面应用运行时执行 `dsh plugin --profile desktop add ...`**：desktop profile 由 Electron 桌面应用独占（profile 的 `package.json` 文件锁），命令会等锁约 120 秒后失败；桌面应用请用上面的「添加插件」面板。
 
 > beta.11（几千篇规模优化）：分类树不再按节点复制论文（整库刷新开销降一个数量级）；相关论文去掉 N+1 查询；搜索命中页码改 SQL 过滤；后台扫描/全文补抽走独立 Python worker，不再阻塞界面；上传分块（≤48MB/批）；settings / taxonomy / 笔记 / reading 全部原子写；reading 状态按论文拆文件并加锁（修复并发覆盖）；修复「新增顶级分类拆坏上一个分类」的 bug。详见 [docs/BETA10_TO_BETA11.md](docs/BETA10_TO_BETA11.md)。
 
