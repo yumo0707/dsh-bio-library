@@ -2706,6 +2706,8 @@ export function apply(ctx, config = {}) {
     set_data_dir: (args) => setDataDir(args),
     reveal_folder: (args) => revealFolder(args),
     start_upload_classify: (args) => startUploadClassify(args || {}),
+    // beta.11: client writes PDFs in ≤48MB chunks via this route before start_scan_classify.
+    write_upload_files: (args) => callWorker('write_upload_files', args || {}, 600000, null, { background: true }),
     start_scan_classify: (args) => startScanClassify(args || {}),
     start_classify_batch: (args) => startClassifyBatch(args || {}),
     get_job: (args) => getJob(args || {}),
