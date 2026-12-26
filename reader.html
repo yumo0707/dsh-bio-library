@@ -829,7 +829,13 @@ let pdfScrollRaf = 0, pdfEnsuring = false, pdfEnsurePending = null, pdfUnlockTim
 let autoTrTimer = 0, autoTrSeq = 0, autoTrEnabled = false, autoTrLastKey = '';
 let autoFillTimer = 0, autoFillEnabled = false, autoFillLastKey = '', selFillTarget = null;
 let pdfPanMode = false;
-const PDF_RENDER_DPR = Math.min(3, (window.devicePixelRatio || 1) * 2.5);
+// 画布像素预算：隐藏菜单后左侧变宽、缩放变大，若仍按 DPR*2.5 渲染会产生 20MP+ 巨型画布导致卡顿
+function renderDprFor(cssW, cssH) {
+  const dev = Math.min(3, window.devicePixelRatio || 1);
+  const want = Math.min(2.5, dev * 1.4);
+  const budget = Math.sqrt(9000000 / Math.max(1, cssW * cssH));
+  return clamp(Math.min(want, budget), 1, 2.5);
+}
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function pdfFitScale() {
@@ -838,15 +844,22 @@ function pdfFitScale() {
 }
 // 缩放过程中不重绘 canvas：用 .pdf-stage 的 CSS transform 做连续平滑缩放，
 // 停手后再把 pdfRenderFit 追上 pdfFit 并双缓冲重绘，保证清晰度且不闪白。
-function pdfStageTransformValue() {
-  const k = pdfRenderFit > 0 ? pdfFit / pdfRenderFit : 1;
+// 每页可能停在不同渲染尺度（commitPdfZoom 只重绘可见页附近），因此 transform 必须按
+// 该页自己的 renderFit 计算，否则旧尺度页面会缩在页框上方、留下大片空白并打断上下页连续滚动。
+function pdfStageTransformValue(renderFit) {
+  const base = renderFit > 0 ? renderFit : pdfRenderFit;
+  const k = base > 0 ? pdfFit / base : 1;
   return Math.abs(k - 1) < 0.001 ? '' : 'scale(' + k.toFixed(5) + ')';
 }
+function pdfStageScaleFor(el) {
+  const rf = Number(el && el.dataset && el.dataset.renderFit) || pdfRenderFit;
+  return rf > 0 ? pdfFit / rf : 1;
+}
 function syncPdfStageTransform() {
-  const v = pdfStageTransformValue();
   for (const key of Object.keys(pdfPageEls)) {
-    const st = pdfPageEls[key] && pdfPageEls[key].querySelector('.pdf-stage');
-    if (st) st.style.transform = v;
+    const el = pdfPageEls[key];
+    const st = el && el.querySelector('.pdf-stage');
+    if (st) st.style.transform = pdfStageTransformValue(Number(el.dataset.renderFit) || 0);
   }
 }
 function updateViewInfo() {
@@ -1048,23 +1061,33 @@ async function initPdfView() {
         const d = pdfPageData[n];
         if (!d) return;
         const r = stage.getBoundingClientRect();
-        const z = pdfFocusZoom() * (pdfFit / (pdfRenderFit || pdfFit));
+        const z = pdfFocusZoom() * pdfStageScaleFor(pageEl);
         const idx = findParaAt(d, (e.clientX - r.left) / z, (e.clientY - r.top) / z);
         if (idx >= 0) focusParagraph(n, idx);
       });
+      let hoveredIdx = -1;
+      const setHover = (idx) => {
+        if (idx === hoveredIdx) return;
+        const layer = pageEl.querySelector('.para-layer');
+        if (hoveredIdx >= 0) {
+          const prev = layer && layer.querySelector('.para-hit[data-index="' + hoveredIdx + '"]');
+          if (prev) prev.classList.remove('hover');
+        }
+        hoveredIdx = idx;
+        if (idx >= 0) {
+          const next = layer && layer.querySelector('.para-hit[data-index="' + idx + '"]');
+          if (next) next.classList.add('hover');
+        }
+      };
       stage.addEventListener('mousemove', (e) => {
         const d = pdfPageData[n];
         if (!d) return;
         const r = stage.getBoundingClientRect();
-        const z = pdfFocusZoom() * (pdfFit / (pdfRenderFit || pdfFit));
+        const z = pdfFocusZoom() * pdfStageScaleFor(pageEl);
         const idx = findParaAt(d, (e.clientX - r.left) / z, (e.clientY - r.top) / z);
-        stage.querySelectorAll('.para-hit').forEach((h) => {
-          h.classList.toggle('hover', Number(h.dataset.index) === idx);
-        });
+        setHover(idx);
       });
-      stage.addEventListener('mouseleave', () => {
-        stage.querySelectorAll('.para-hit.hover').forEach((h) => h.classList.remove('hover'));
-      });
+      stage.addEventListener('mouseleave', () => setHover(-1));
       pdfViewport.appendChild(pageEl);
       pdfPageEls[n] = pageEl;
     }
@@ -1085,7 +1108,7 @@ async function renderPdfPageInto(pageNo) {
     const page = await pdfDoc.getPage(pageNo);
     if (epoch !== pdfZoomEpoch) { el.dataset.rendered = ''; return; }
     const viewport = page.getViewport({ scale: pdfRenderFit });
-    const dpr = PDF_RENDER_DPR;
+    const dpr = renderDprFor(viewport.width, viewport.height);
     const canvas = el.querySelector('canvas');
     const layer = el.querySelector('.para-layer');
     const textLayer = el.querySelector('.text-layer');
@@ -1104,9 +1127,11 @@ async function renderPdfPageInto(pageNo) {
     canvas.style.width = viewport.width + 'px';
     canvas.style.height = viewport.height + 'px';
     canvas.getContext('2d').drawImage(off, 0, 0);
+    // 记录本页画布的真实渲染尺度；缩放时用 pdfFit / renderFit 计算本页 stage transform
+    el.dataset.renderFit = String(pdfRenderFit);
     stage.style.width = viewport.width + 'px';
     stage.style.height = viewport.height + 'px';
-    stage.style.transform = pdfStageTransformValue();
+    stage.style.transform = pdfStageTransformValue(pdfRenderFit);
     layer.style.width = viewport.width + 'px';
     layer.style.height = viewport.height + 'px';
     layer.style.setProperty('--guide-gap', Math.max(7, Math.min(18, 10 * pdfRenderFit)).toFixed(1) + 'px');
@@ -1162,9 +1187,15 @@ async function ensurePagesAround(pg) {
     while (target) {
       pdfEnsurePending = null;
       for (const n of [target, target + 1, target - 1]) {
-        if (n >= 1 && n <= state.pageCount && pdfPageEls[n] && pdfPageEls[n].dataset.rendered !== '1') {
-          await renderPdfPageInto(n);
+        const e = pdfPageEls[n];
+        if (n < 1 || n > state.pageCount || !e) continue;
+        // 可见页若停在旧的渲染尺度上，滚动到它时按需重绘锐化，避免只靠 CSS 拉伸变糊
+        const rf = Number(e.dataset.renderFit || 0);
+        if (e.dataset.rendered === '1' && rf > 0 && Math.abs(rf - pdfFit) / Math.max(pdfFit, 0.001) > 0.02) {
+          e.dataset.rendered = '';
+          delete pdfPageData[n];
         }
+        if (e.dataset.rendered !== '1') await renderPdfPageInto(n);
       }
       target = pdfEnsurePending;
     }
@@ -1263,9 +1294,9 @@ async function focusParagraph(pageNo, idx) {
   clearTimeout(pdfUnlockTimer);
   pdfScroll.style.overflow = 'hidden';
   const W = pdfScroll.clientWidth, H = pdfScroll.clientHeight;
-  const stageK = pdfFit / (pdfRenderFit || pdfFit);
-  const scale = focusScaleFor(d, p, W, stageK);
   const el = pdfPageEls[pageNo];
+  const stageK = pdfStageScaleFor(el);
+  const scale = focusScaleFor(d, p, W, stageK);
   const stage = el.querySelector('.pdf-stage');
   const cx = el.offsetLeft + stage.offsetLeft + p.cx * stageK;
   const cy = el.offsetTop + stage.offsetTop + p.cy * stageK;
@@ -1274,7 +1305,7 @@ async function focusParagraph(pageNo, idx) {
   pdfFocus = { page: pageNo, index: idx, scale, tx, ty };
   highlightPara(pageNo, idx);
   applyFocusTransform(true);
-  pdfFocusInfo.textContent = '第 ' + pageNo + ' 页 · ' + (d.twoCol ? (p.cx < d.width / 2 ? '左栏' : '右栏') : '单栏') + ' · 已平滑放大居中';
+  pdfFocusInfo.textContent = '第 ' + pageNo + ' 页 · ' + (d.twoCol ? (p.cx < d.width / 2 ? '左栏' : '右栏') : '单栏') + ' · 已平滑放大居中（继续缩小可退出聚焦）';
   pdfFocusBar.classList.add('show');
   $('viewInfo').textContent = '聚焦阅读中 · 滚轮可上下微调';
   state.reading.page = pageNo;
@@ -1286,9 +1317,18 @@ async function focusParagraph(pageNo, idx) {
 function exitFocus(immediate) {
   if (!pdfFocus) return;
   const pg = pdfFocus.page;
+  // 退出前记录视口中心对应的文档点，退出后据此恢复 scroll 位置，避免画面跳到别处
+  const s = pdfFocus.scale || 1, tx = pdfFocus.tx || 0, ty = pdfFocus.ty || 0;
+  const W = pdfScroll.clientWidth, H = pdfScroll.clientHeight;
+  const docX = (W / 2 + pdfScroll.scrollLeft - tx) / s;
+  const docY = (H / 2 + pdfScroll.scrollTop - ty) / s;
   pdfFocus = null;
   pdfViewport.classList.toggle('animating', !immediate);
   pdfViewport.style.transform = '';
+  // 强制同步布局：清空 transform 后若直接改 scrollLeft，浏览器仍按旧 scrollWidth 钳制为 0，导致退出聚焦跳位
+  void pdfScroll.scrollWidth;
+  pdfScroll.scrollLeft = Math.max(0, docX - W / 2);
+  pdfScroll.scrollTop = Math.max(0, docY - H / 2);
   pdfFocusBar.classList.remove('show');
   updateViewInfo();
   highlightPara(pg, -1);
@@ -1306,30 +1346,36 @@ function zoomPdfBy(factor, mx, my) {
     // 聚焦态的 tx/ty 处于滚动内容坐标系，锚点须加上当前滚动量，否则缩放会跳位
     const ax = mx + pdfScroll.scrollLeft, ay = my + pdfScroll.scrollTop;
     const ns = clamp(pdfFocus.scale * factor, 1, 4.5);
-    const real = ns / pdfFocus.scale;
-    pdfFocus.tx = ax - real * (ax - pdfFocus.tx);
-    pdfFocus.ty = ay - real * (ay - pdfFocus.ty);
-    pdfFocus.scale = ns;
-    applyFocusTransform(false);
-    return;
+    // 聚焦倍率已到下限还在缩小：不能卡死在聚焦态，带着当前视线中心退出聚焦，
+    // 再继续走下面的普通 PDF 缩放，保证 Ctrl+滚轮/缩小按钮始终能继续缩小
+    if (factor < 1 && ns <= 1.001) {
+      exitFocus(true);
+    } else {
+      const real = ns / pdfFocus.scale;
+      pdfFocus.tx = ax - real * (ax - pdfFocus.tx);
+      pdfFocus.ty = ay - real * (ay - pdfFocus.ty);
+      pdfFocus.scale = ns;
+      applyFocusTransform(false);
+      return;
+    }
   }
   const oldFit = pdfFit;
   const baseFit = clamp((Math.max(260, pdfScroll.clientWidth - 28) / Math.max(1, pdfBaseWidth || 612)), 0.3, 4.5);
   const nextFit = clamp(oldFit * factor, baseFit * 0.5, baseFit * 3);
   if (Math.abs(nextFit - oldFit) < 0.0005) return;
   const ratio = nextFit / oldFit;
+  // 若上面刚从聚焦态退出，滚动位置已按视线中心恢复，锚点必须读恢复后的值
   const top = pdfScroll.scrollTop, left = pdfScroll.scrollLeft;
   pdfFit = nextFit;
   pdfZoom = nextFit / baseFit;
   // 平滑缩放：只改布局尺寸与 stage 的 CSS transform，不重绘、不清空 canvas
-  const v = pdfStageTransformValue();
   for (const key of Object.keys(pdfPageEls)) {
     const el = pdfPageEls[key];
     const w1 = Number(el.dataset.w1 || pdfBaseWidth), h1 = Number(el.dataset.h1 || 0);
     el.style.width = (w1 * pdfFit) + 'px';
     el.style.height = (h1 * pdfFit) + 'px';
     const st = el.querySelector('.pdf-stage');
-    if (st) st.style.transform = v;
+    if (st) st.style.transform = pdfStageTransformValue(Number(el.dataset.renderFit) || 0);
   }
   // 以鼠标所在文档点为锚点，缩放后该点仍停留在光标处
   pdfScroll.scrollTop = Math.max(0, (top + my) * ratio - my);
@@ -1349,8 +1395,8 @@ function commitPdfZoom() {
   const vis = currentVisiblePage();
   for (const key of Object.keys(pdfPageEls)) {
     const n = Number(key);
-    // 保留 stage 现有 transform 直到重绘完成，避免视觉尺寸回弹
-    if (Math.abs(n - vis) <= 2) {
+    // 只重绘当前页与相邻页（与 ensurePagesAround 一致），避免一次重绘 5 张高分辨率画布
+    if (Math.abs(n - vis) <= 1) {
       pdfPageEls[n].dataset.rendered = '';
       delete pdfPageData[n];
     }
@@ -1913,10 +1959,21 @@ window.addEventListener('message', (e) => {
   if (!d || typeof d !== 'object') return;
   if (d.type === 'biolit-zoom-intercept') { parentHandlesZoom = true; return; }
   if (d.type === 'biolit-pdf-zoom') {
+    // 与页内 Ctrl+滚轮一样按帧合并，避免父窗口高频转发造成连续重排
     const r = pdfScroll.getBoundingClientRect();
     const mx = clamp(Number(d.x) || 0, 0, r.width);
     const my = clamp(Number(d.y) || 0, 0, r.height);
-    zoomPdfBy(d.dir < 0 ? 1 / 1.06 : 1.06, mx, my);
+    if (!pdfWheelPending) pdfWheelPending = { dy: 0, mx: 0, my: 0 };
+    pdfWheelPending.dy += d.dir < 0 ? 120 : -120;
+    pdfWheelPending.mx = mx;
+    pdfWheelPending.my = my;
+    if (pdfWheelRaf) return;
+    pdfWheelRaf = requestAnimationFrame(() => {
+      pdfWheelRaf = 0;
+      const p = pdfWheelPending; pdfWheelPending = null;
+      if (!p) return;
+      zoomPdfBy(clamp(Math.pow(1.0012, -p.dy), 0.94, 1.06), p.mx, p.my);
+    });
   }
 });
 window.addEventListener('wheel', (e) => {
@@ -1953,7 +2010,7 @@ pdfScroll.addEventListener('wheel', (e) => {
   if (!d || !el) return;
   const H = pdfScroll.clientHeight, sTop = pdfScroll.scrollTop;
   const pageTop = pdfFocus.ty + el.offsetTop * pdfFocus.scale - sTop;
-  const pageBottom = pageTop + d.height * (pdfFit / (pdfRenderFit || pdfFit)) * pdfFocus.scale;
+  const pageBottom = pageTop + d.height * pdfStageScaleFor(el) * pdfFocus.scale;
   const minTy = pdfFocus.ty + (24 - pageBottom);
   const maxTy = Math.max(minTy, pdfFocus.ty + (H - 24 - pageTop));
   pdfFocus.ty = clamp(pdfFocus.ty - e.deltaY, minTy, maxTy);
@@ -2636,10 +2693,34 @@ function applyLayout() {
 }
 function relayoutPdf() {
   const cur = state.reading.page || 1;
-  setTimeout(async () => {
+  // 菜单显隐只改左侧宽度：就地调整页尺寸并平滑重绘，
+  // 不再 initPdfView() 销毁全部 DOM 与文本层（否则切换瞬间必卡、选区也会丢失）
+  setTimeout(() => {
+    if (!pdfDoc || !state.pageCount || !Object.keys(pdfPageEls).length) {
+      initPdfView();
+      return;
+    }
     if (pdfFocus) exitFocus(true);
-    await initPdfView();
-    scrollToPage(cur, false);
+    const el = pdfPageEls[cur];
+    const anchorRatio = el ? (pdfScroll.scrollTop - el.offsetTop) / Math.max(1, el.offsetHeight) : 0;
+    const baseFit = clamp((Math.max(260, pdfScroll.clientWidth - 28) / Math.max(1, pdfBaseWidth || 612)), 0.3, 4.5);
+    const nextFit = clamp(baseFit * pdfZoom, 0.3, 4.5);
+    if (Math.abs(nextFit - pdfFit) > 0.0005) {
+      pdfFit = nextFit;
+      for (const key of Object.keys(pdfPageEls)) {
+        const p = pdfPageEls[key];
+        const w1 = Number(p.dataset.w1 || pdfBaseWidth), h1 = Number(p.dataset.h1 || 0);
+        p.style.width = (w1 * pdfFit) + 'px';
+        p.style.height = (h1 * pdfFit) + 'px';
+        const st = p.querySelector('.pdf-stage');
+        if (st) st.style.transform = pdfStageTransformValue(Number(p.dataset.renderFit) || 0);
+      }
+      const target = pdfPageEls[cur];
+      if (target) pdfScroll.scrollTop = Math.max(0, target.offsetTop + anchorRatio * target.offsetHeight);
+      updateViewInfo();
+      clearTimeout(pdfCommitTimer);
+      pdfCommitTimer = setTimeout(commitPdfZoom, 180);
+    }
   }, 60);
 }
 $('btnToggleMenu').addEventListener('click', () => {

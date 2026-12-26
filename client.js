@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    const VERSION = '1.1.0'
+    const VERSION = '1.1.1'
 const RPC_BASE = '/_dsh/dsh-bio-library'
     const PANEL_ID = 'biolit'
     const READER_PANEL_ID = 'biolit-reader'
