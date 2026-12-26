@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    const VERSION = '1.0.3'
+    const VERSION = '1.1.0'
 const RPC_BASE = '/_dsh/dsh-bio-library'
     const PANEL_ID = 'biolit'
     const READER_PANEL_ID = 'biolit-reader'
@@ -491,6 +491,14 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       localUnavailable: 'The local embedding dependency is not available; this mode automatically falls back to full-taxonomy classification.',
       embeddingTestOk: 'Connected · dimension {dim} · {ms} ms',
       embeddingTestFail: 'Connection failed: {error}',
+      runtimeTitle: 'Runtime components',
+      runtimeReady: 'Installed ({size} MB)',
+      runtimeMissing: 'Not installed — PDF parsing, full-text search and AI classification need this one-time download (~49 MB)',
+      downloadRuntime: 'Download & install runtime',
+      downloadingRuntime: 'Downloading runtime… please wait',
+      runtimeDone: 'Runtime installed. Restart DSH to activate.',
+      runtimeBanner: 'BioLit runtime components are not installed yet. PDF parsing and AI classification are unavailable.',
+      runtimeOpenSettings: 'Install runtime',
     })
 
     Object.assign(messages.zh, {
@@ -541,6 +549,14 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       localUnavailable: '本地 Embedding 依赖不可用，此模式会自动回退为全分类树归类。',
       embeddingTestOk: '连接成功 · 维度 {dim} · {ms} ms',
       embeddingTestFail: '连接失败：{error}',
+      runtimeTitle: '运行时组件',
+      runtimeReady: '已安装（{size} MB）',
+      runtimeMissing: '未安装 — PDF 解析、全文检索与 AI 归类需要一次性下载（约 49 MB）',
+      downloadRuntime: '下载并安装运行时',
+      downloadingRuntime: '正在下载运行时，请稍候…',
+      runtimeDone: '运行时组件已安装，重启 DSH 后生效。',
+      runtimeBanner: 'BioLit 运行时组件尚未安装，暂无法解析 PDF 和进行 AI 归类。',
+      runtimeOpenSettings: '去安装运行时',
     })
 
     Object.assign(messages.en, {
@@ -3642,7 +3658,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
       )
     }
 
-    function SettingsDialog({ t, onClose }) {
+    function SettingsDialog({ t, onClose, onRuntimeInstalled }) {
       const [loading, setLoading] = useState(true)
       const [err, setErr] = useState('')
       const [savedMsg, setSavedMsg] = useState('')
@@ -3654,6 +3670,9 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
       const [testing, setTesting] = useState(false)
       const [downloading, setDownloading] = useState(false)
       const [downloadErr, setDownloadErr] = useState('')
+      const [runtimeInfo, setRuntimeInfo] = useState(null)
+      const [runtimeDownloading, setRuntimeDownloading] = useState(false)
+      const [runtimeErr, setRuntimeErr] = useState('')
       const [apiKeyInput, setApiKeyInput] = useState('')
       const [clearKey, setClearKey] = useState(false)
       const [mode, setMode] = useState('off')
@@ -3694,6 +3713,26 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
           return st
         } catch { return null }
       }, [])
+      const refreshRuntime = useCallback(async () => {
+        try {
+          const r = await rpc('runtime_status', {}, 20000)
+          setRuntimeInfo(r)
+          return r
+        } catch { return null }
+      }, [])
+      const downloadRuntime = async () => {
+        setRuntimeErr('')
+        setRuntimeDownloading(true)
+        try {
+          await rpc('download_runtime', {}, 3600000)
+          await refreshRuntime()
+          if (onRuntimeInstalled) await onRuntimeInstalled()
+        } catch (e) {
+          setRuntimeErr(e.message || String(e))
+        } finally {
+          setRuntimeDownloading(false)
+        }
+      }
       useEffect(() => {
         let alive = true
         ;(async () => {
@@ -3705,7 +3744,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
             if (!alive) return
             applySettings(s)
             setLlmOptions(opts || { providers: [], current: null })
-            await refreshStatus()
+            await Promise.all([refreshStatus(), refreshRuntime()])
           } catch (e) {
             if (alive) setErr(e.message || String(e))
           } finally {
@@ -3713,7 +3752,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
           }
         })()
         return () => { alive = false }
-      }, [refreshStatus])
+      }, [refreshStatus, refreshRuntime])
       const downloadState = status && status.local && status.local.download ? status.local.download.state : 'idle'
       useEffect(() => {
         if (!downloading && !['downloading', 'loading'].includes(downloadState)) return
@@ -3810,6 +3849,19 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
           style: { maxWidth: 680, maxHeight: '82vh', overflow: 'auto' } },
           h('h3', null, t('settingsTitle')),
           loading ? h('div', { className: 'bib-ai-box' }, h('span', { className: 'bib-spin' }), '…') : h('div', null,
+            runtimeInfo ? h('div', { className: 'bib-field' },
+              h('label', null, t('runtimeTitle')),
+              h('p', { className: 'bib-hint' }, runtimeInfo.pythonReady && runtimeInfo.installed
+                ? t('runtimeReady', { size: Math.round((runtimeInfo.sizeBytes || 0) / 1048576) })
+                : t('runtimeMissing')),
+              runtimeInfo.pythonReady && runtimeInfo.installed ? null : h('button', {
+                type: 'button', className: 'bib-btn small',
+                disabled: runtimeDownloading,
+                onClick: downloadRuntime,
+              }, runtimeDownloading ? t('downloadingRuntime') : t('downloadRuntime')),
+              runtimeErr ? h('p', { className: 'bib-hint', style: { color: 'var(--dsw-alias-state-error-primary)' } }, runtimeErr) : null,
+              runtimeInfo.installedAt ? h('p', { className: 'bib-hint' }, t('runtimeDone')) : null
+            ) : null,
             h('div', { className: 'bib-field' },
               h('label', null, '界面主题'),
               h('div', { className: 'bib-theme-picker' + (themeOpen ? ' open' : '') },
@@ -3915,6 +3967,10 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
       const prevSelectedRef = useRef('all')
       const [expanded, setExpanded] = useState({})
       const [modal, setModal] = useState(null)
+      const [runtimeInfo, setRuntimeInfo] = useState(null)
+      useEffect(() => {
+        rpc('runtime_status', {}, 20000).then(setRuntimeInfo).catch(() => {})
+      }, [])
       const [target, setTarget] = useState(null)
       const [notice, setNotice] = useState(null)
       const [updateInfo, setUpdateInfo] = useState(null)
@@ -4544,6 +4600,13 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
           }, '获取最新版 ↓')
         ),
         notice ? h('div', { className: 'bib-msg ' + (notice.type || 'ok') }, notice.text) : null,
+        runtimeInfo && !runtimeInfo.pythonReady ? h('div', { className: 'bib-msg error' },
+          t('runtimeBanner'),
+          h('button', {
+            type: 'button', className: 'bib-btn small', style: { marginLeft: 10 },
+            onClick: () => setModal('settings'),
+          }, t('runtimeOpenSettings'))
+        ) : null,
         updateInfo ? h('div', { className: 'bib-update-bar' },
           h('span', { className: 'bib-update-title' }, '发现新版本 ' + updateInfo.version),
           h('span', { className: 'bib-update-notes', title: updateInfo.notes || '' },
@@ -4733,6 +4796,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
         }) : null,
         modal === 'settings' ? h(SettingsDialog, {
           t, onClose: () => setModal(null),
+          onRuntimeInstalled: () => rpc('runtime_status', {}, 20000).then(setRuntimeInfo).catch(() => {}),
         }) : null,
         modal === 'folder' && folderInfo ? h(FolderDialog, {
           t, folderInfo, onClose: () => setModal(null),

@@ -7,13 +7,15 @@
  * classification suggestions.
  */
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import {
-  base64ToVec, cosine, createEmbeddingService, sha256Text, vecToBase64,
+  base64ToVec, cosine, createEmbeddingService, setRuntimeDir, sha256Text, vecToBase64,
 } from './embedding.js'
 import { BUILTIN_GLOSSARY } from './glossary-builtin.js'
 import { DEFAULT_THEME, normalizeTheme, themeCssReader } from './themes.js'
@@ -29,6 +31,8 @@ const LEGACY_SETTINGS_CONFIG = join(PACKAGE_DIR, 'settings.json')
 const READER_HTML = join(PACKAGE_DIR, 'reader.html')
 const ROUTE_PREFIX = '/_dsh/dsh-bio-library'
 const MAX_BODY = 256 * 1024 * 1024
+const DEFAULT_RUNTIME_URL = 'https://github.com/yumo0707/dsh-bio-library/releases/download/v1.1.0/biolit-runtime-win-x64-1.1.0.tgz'
+const DEFAULT_RUNTIME_SHA256 = 'c0e2bffda49ea8464a54295f5e8d9a15756d09f6e5955e297f9ef7716a55edaf'
 const VALID_READ_STATUS = new Set(['unread', 'skimming', 'close_reading', 'noted', 'reproduced'])
 const STRUCTURED_FIELDS = [
   ['question', '研究问题'],
@@ -526,18 +530,25 @@ export function apply(ctx, config = {}) {
   const bundledPython = process.platform === 'win32'
     ? join(PACKAGE_DIR, 'runtime', 'python', 'python.exe')
     : join(PACKAGE_DIR, 'runtime', 'python', 'bin', 'python3')
-  const python = config.python
-    ? resolve(String(config.python))
-    : process.env.BIOLIT_PYTHON
-      ? resolve(String(process.env.BIOLIT_PYTHON))
-      : existsSync(bundledPython)
-        ? bundledPython
-        : resolve(String(join(projectDir, '.venv', 'Scripts', 'python.exe')))
   const dataRoot = process.env.DSH_HOME
     ? join(resolve(String(process.env.DSH_HOME)), 'bio-library-data')
     : join(homedir(), '.dsh', 'bio-library-data')
   const defaultDataDir = resolve(String(config.dataDir || dataRoot))
   let currentDataDir = resolve(String(config.dataDir || loadSavedDataDir() || defaultDataDir))
+  // Slim package: the Python/ONNX runtime is downloaded on demand into
+  // <dataDir>/_data/runtime/ (never shipped inside the npm tarball).
+  function runtimeBaseDir() { return join(currentDataDir, '_data', 'runtime') }
+  function resolvePython() {
+    if (config.python) return resolve(String(config.python))
+    if (process.env.BIOLIT_PYTHON) return resolve(String(process.env.BIOLIT_PYTHON))
+    if (existsSync(bundledPython)) return bundledPython
+    const dataPython = process.platform === 'win32'
+      ? join(runtimeBaseDir(), 'runtime', 'python', 'python.exe')
+      : join(runtimeBaseDir(), 'runtime', 'python', 'bin', 'python3')
+    if (existsSync(dataPython)) return dataPython
+    return resolve(String(join(projectDir, '.venv', 'Scripts', 'python.exe')))
+  }
+  setRuntimeDir(runtimeBaseDir())
   try {
     mkdirSync(currentDataDir, { recursive: true })
     const userTaxonomy = resolve(String(config.taxonomy || join(currentDataDir, 'taxonomy.yaml')))
@@ -670,7 +681,7 @@ export function apply(ctx, config = {}) {
   // SQLite DB (WAL), so a 10-minute batch scan no longer blocks the UI's
   // get_state / reader calls behind a single serialized worker.
   const workerConfig = {
-    pythonPath: () => python,
+    pythonPath: resolvePython,
     workerScript: WORKER,
     cwd: projectDir,
     getEnv: () => ({
@@ -690,7 +701,10 @@ export function apply(ctx, config = {}) {
   } catch { /* effect unavailable */ }
 
   function callWorker(method, args, timeoutMs = 600000, dataDirOverride, opts = {}) {
-    if (!existsSync(python)) return Promise.reject(new Error(`找不到 Python 可执行文件：${python}`))
+    const py = resolvePython()
+    if (!existsSync(py)) {
+      return Promise.reject(new Error('缺少 Python 运行时组件，请在「设置 → 运行时组件」下载安装（约 49 MB）后重试'))
+    }
     const env = dataDirOverride
       ? {
           BIOLIT_DATA_DIR: resolve(String(dataDirOverride)),
@@ -1486,6 +1500,7 @@ export function apply(ctx, config = {}) {
     // init is purely additive: creates base dirs, category folders and DB schema.
     const initResult = await callWorker('init_data_dir', { path: target }, 300000, target)
     currentDataDir = target
+    setRuntimeDir(runtimeBaseDir())
     taxonomy = targetTaxonomy
     resetLeafVectorCache()
     try {
@@ -2641,6 +2656,81 @@ export function apply(ctx, config = {}) {
     await glossaryFillInFlight
   }
 
+  // ------------------------------------------------------------ runtime pack
+  // Slim npm package: Python + ONNX runtime live in a GitHub Release asset
+  // downloaded on demand into <dataDir>/_data/runtime/ (models stay optional).
+  function dirSizeBytes(dir) {
+    let total = 0
+    try {
+      for (const name of readdirSync(dir)) {
+        const p = join(dir, name)
+        let st
+        try { st = statSync(p) } catch { continue }
+        total += st.isDirectory() ? dirSizeBytes(p) : st.size
+      }
+    } catch { /* ignore */ }
+    return total
+  }
+  function runtimeStatus() {
+    const base = runtimeBaseDir()
+    const py = resolvePython()
+    const onnxPath = join(base, 'vendor', 'runtime-1.31.1', 'node_modules', '@huggingface', 'transformers', 'dist', 'transformers.node.mjs')
+    let installedAt = ''
+    try { installedAt = JSON.parse(readFileSync(join(base, '.installed.json'), 'utf8')).installedAt || '' } catch { /* ignore */ }
+    return {
+      pythonReady: existsSync(py),
+      pythonPath: py,
+      onnxReady: existsSync(onnxPath) || existsSync(join(PACKAGE_DIR, 'vendor', 'runtime-1.31.1', 'node_modules', '@huggingface', 'transformers', 'dist', 'transformers.node.mjs')),
+      installed: existsSync(join(base, 'runtime', 'python', 'python.exe')) || existsSync(bundledPython),
+      installedAt,
+      sizeBytes: dirSizeBytes(base),
+      downloadUrl: DEFAULT_RUNTIME_URL,
+      sha256: DEFAULT_RUNTIME_SHA256,
+    }
+  }
+  async function downloadRuntime(args = {}) {
+    const url = String(args.url || process.env.BIOLIT_RUNTIME_URL || DEFAULT_RUNTIME_URL).trim()
+    const expectedSha = String(args.sha256 || process.env.BIOLIT_RUNTIME_SHA256 || DEFAULT_RUNTIME_SHA256).trim().toLowerCase()
+    if (!/^https?:\/\//i.test(url)) throw new Error('运行时下载地址不合法')
+    const base = runtimeBaseDir()
+    mkdirSync(base, { recursive: true })
+    const tmp = join(base, '.runtime-download.tgz')
+    try {
+      let res = null
+      for (let i = 0; i < 5; i++) {
+        res = await fetch(url, { redirect: 'follow' })
+        if (res.ok && res.body) break
+        if (res.status < 500 && res.status !== 429) break
+        await new Promise((r) => setTimeout(r, 1000 * (i + 1)))
+      }
+      if (!res || !res.ok || !res.body) throw new Error(`下载运行时包失败：HTTP ${res ? res.status : 'no response'}`)
+      const hash = createHash('sha256')
+      let bytes = 0
+      const out = createWriteStream(tmp)
+      await pipeline(Readable.fromWeb(res.body), async function* (source) {
+        for await (const chunk of source) {
+          bytes += chunk.length
+          hash.update(chunk)
+          yield chunk
+        }
+      }, out)
+      const got = hash.digest('hex')
+      if (expectedSha && got !== expectedSha) {
+        throw new Error(`运行时包 sha256 校验失败（期望 ${expectedSha.slice(0, 12)}…，实际 ${got.slice(0, 12)}…）`)
+      }
+      await new Promise((ok, fail) => {
+        const p = spawn('tar', ['-xzf', tmp, '-C', base], { windowsHide: true, stdio: 'ignore' })
+        p.on('error', fail)
+        p.on('close', (code) => code === 0 ? ok() : fail(new Error('tar 解压失败，退出码 ' + code)))
+      })
+      writeFileSync(join(base, '.installed.json'), JSON.stringify({ installedAt: new Date().toISOString(), url, sha256: got, bytes }))
+      setRuntimeDir(base)
+      return { ok: true, ...runtimeStatus(), bytes }
+    } finally {
+      try { rmSync(tmp, { force: true }) } catch { /* ignore */ }
+    }
+  }
+
   const ROUTES = {
     get_reading: (args) => getReading(args),
     save_reading: (args) => saveReading(args),
@@ -2700,9 +2790,11 @@ export function apply(ctx, config = {}) {
       version: BUNDLE_VERSION,
       platform: process.platform,
       dataDir: currentDataDir,
-      python,
+      python: resolvePython(),
       taxonomy,
     }),
+    runtime_status: () => runtimeStatus(),
+    download_runtime: (args) => downloadRuntime(args || {}),
     set_data_dir: (args) => setDataDir(args),
     reveal_folder: (args) => revealFolder(args),
     start_upload_classify: (args) => startUploadClassify(args || {}),

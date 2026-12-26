@@ -20,14 +20,28 @@ const VENDORED_RUNTIME_DIR = join(PACKAGE_DIR, 'vendor', 'runtime-1.31.1')
 const VENDORED_TRANSFORMERS = join(
   VENDORED_RUNTIME_DIR, 'node_modules', '@huggingface', 'transformers', 'dist', 'transformers.node.mjs',
 )
-/** Model weights shipped inside the package: zero network needed at install/first use. */
+/** Model weights shipped inside the package (or in the on-demand runtime pack). */
 const BUNDLED_MODELS_DIR = join(PACKAGE_DIR, 'vendor', 'models')
+let EXTRA_RUNTIME_DIR = ''
 
-/** Prefer the bundled Node runtime (no npm build scripts / no install-time
- * network); fall back to a normal package import for development checkouts. */
+/** Slim package: point to <dataDir>/_data/runtime where runtime/model packs are installed. */
+export function setRuntimeDir(dir) {
+  EXTRA_RUNTIME_DIR = dir ? String(dir) : ''
+}
+
+function candidateTransformers() {
+  const out = [VENDORED_TRANSFORMERS]
+  if (EXTRA_RUNTIME_DIR) {
+    out.push(join(EXTRA_RUNTIME_DIR, 'vendor', 'runtime-1.31.1', 'node_modules', '@huggingface', 'transformers', 'dist', 'transformers.node.mjs'))
+  }
+  return out
+}
+
+/** Prefer the bundled or on-demand downloaded Node runtime (no npm build
+ * scripts / no install-time network); fall back to a normal package import. */
 async function importTransformers() {
-  if (existsSync(VENDORED_TRANSFORMERS)) {
-    return import(pathToFileURL(VENDORED_TRANSFORMERS).href)
+  for (const file of candidateTransformers()) {
+    if (existsSync(file)) return import(pathToFileURL(file).href)
   }
   return import('@huggingface/transformers')
 }
@@ -121,9 +135,14 @@ export function createEmbeddingService({ getSettings, getDataDir, log = () => {}
     return join(modelsDir(), '.installed.json')
   }
   function bundledModelDir(model) {
-    const p = join(BUNDLED_MODELS_DIR, String(model || defaultModel()))
-    return existsSync(join(p, 'config.json')) && existsSync(join(p, 'onnx', 'model_quantized.onnx'))
-      ? p : ''
+    const name = String(model || defaultModel())
+    const bases = [BUNDLED_MODELS_DIR]
+    if (EXTRA_RUNTIME_DIR) bases.push(join(EXTRA_RUNTIME_DIR, 'vendor', 'models'))
+    for (const base of bases) {
+      const p = join(base, name)
+      if (existsSync(join(p, 'config.json')) && existsSync(join(p, 'onnx', 'model_quantized.onnx'))) return p
+    }
+    return ''
   }
   function installedInfo() {
     const bundled = bundledModelDir(defaultModel())

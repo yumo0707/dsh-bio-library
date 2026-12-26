@@ -1,6 +1,6 @@
 {
   "name": "dsh-bio-library",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "BioLit — personal research paper library for DeepSeek Harness (DSH): PDF import, AI classification, close-reading workspace, full-text search, structured notes and citation export.",
   "license": "MIT",
   "author": "BioLit Contributors",
@@ -54,13 +54,10 @@
     "settings.json",
     "vendor/pdf.min.js",
     "vendor/pdf.worker.min.js",
-    "vendor/runtime-1.31.1/**",
-    "vendor/models/**",
     "python-lib/biolit/*.py",
     "reading-store.js",
     "tests/**",
     "scripts/render_taxonomy_doc.py",
-    "runtime/python/**",
     "README.md",
     "LICENSE"
   ],
