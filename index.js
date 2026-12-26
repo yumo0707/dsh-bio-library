@@ -8,10 +8,12 @@
  */
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
+import http from 'node:http'
+import https from 'node:https'
 import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
-import { Readable } from 'node:stream'
+import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import {
@@ -2688,40 +2690,56 @@ export function apply(ctx, config = {}) {
       sha256: DEFAULT_RUNTIME_SHA256,
     }
   }
+  function downloadToFile(url, dest, maxRedirects = 6) {
+    return new Promise((resolve, reject) => {
+      let u
+      try { u = new URL(url) } catch { return reject(new Error('运行时下载地址不合法')) }
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return reject(new Error('运行时下载地址不合法'))
+      const mod = u.protocol === 'https:' ? https : http
+      const req = mod.get(u, { headers: { 'User-Agent': 'BioLit-DSH-Plugin' } }, (res) => {
+        const code = res.statusCode || 0
+        if (code >= 300 && code < 400 && res.headers.location) {
+          res.resume()
+          if (maxRedirects <= 0) return reject(new Error('运行时包重定向次数过多'))
+          return resolve(downloadToFile(new URL(res.headers.location, u).href, dest, maxRedirects - 1))
+        }
+        if (code !== 200) {
+          res.resume()
+          return reject(new Error(`下载运行时包失败：HTTP ${code}`))
+        }
+        const hash = createHash('sha256')
+        let bytes = 0
+        const tee = new Transform({
+          transform(chunk, _enc, cb) { bytes += chunk.length; hash.update(chunk); cb(null, chunk) },
+        })
+        pipeline(res, tee, createWriteStream(dest)).then(
+          () => resolve({ bytes, sha256: hash.digest('hex') }),
+          reject
+        )
+      })
+      req.setTimeout(600000, () => req.destroy(new Error('下载运行时包超时')))
+      req.on('error', reject)
+    })
+  }
   async function downloadRuntime(args = {}) {
     const url = String(args.url || process.env.BIOLIT_RUNTIME_URL || DEFAULT_RUNTIME_URL).trim()
     const expectedSha = String(args.sha256 || process.env.BIOLIT_RUNTIME_SHA256 || DEFAULT_RUNTIME_SHA256).trim().toLowerCase()
-    if (!/^https?:\/\//i.test(url)) throw new Error('运行时下载地址不合法')
     const base = runtimeBaseDir()
     mkdirSync(base, { recursive: true })
     const tmp = join(base, '.runtime-download.tgz')
     try {
-      let res = null
-      for (let i = 0; i < 5; i++) {
-        res = await fetch(url, { redirect: 'follow' })
-        if (res.ok && res.body) break
-        if (res.status < 500 && res.status !== 429) break
-        await new Promise((r) => setTimeout(r, 1000 * (i + 1)))
-      }
-      if (!res || !res.ok || !res.body) throw new Error(`下载运行时包失败：HTTP ${res ? res.status : 'no response'}`)
-      const hash = createHash('sha256')
-      let bytes = 0
-      const out = createWriteStream(tmp)
-      await pipeline(Readable.fromWeb(res.body), async function* (source) {
-        for await (const chunk of source) {
-          bytes += chunk.length
-          hash.update(chunk)
-          yield chunk
-        }
-      }, out)
-      const got = hash.digest('hex')
+      const { bytes, sha256: got } = await downloadToFile(url, tmp)
       if (expectedSha && got !== expectedSha) {
         throw new Error(`运行时包 sha256 校验失败（期望 ${expectedSha.slice(0, 12)}…，实际 ${got.slice(0, 12)}…）`)
       }
+      const tarExe = process.platform === 'win32' && existsSync('C:\\Windows\\System32\\tar.exe')
+        ? 'C:\\Windows\\System32\\tar.exe' : 'tar'
       await new Promise((ok, fail) => {
-        const p = spawn('tar', ['-xzf', tmp, '-C', base], { windowsHide: true, stdio: 'ignore' })
+        const p = spawn(tarExe, ['-xzf', tmp, '-C', base], { windowsHide: true })
+        let errText = ''
+        if (p.stderr) p.stderr.on('data', (d) => { errText += String(d) })
         p.on('error', fail)
-        p.on('close', (code) => code === 0 ? ok() : fail(new Error('tar 解压失败，退出码 ' + code)))
+        p.on('close', (code) => code === 0 ? ok() : fail(new Error('tar 解压失败，退出码 ' + code + '：' + errText.slice(0, 300))))
       })
       writeFileSync(join(base, '.installed.json'), JSON.stringify({ installedAt: new Date().toISOString(), url, sha256: got, bytes }))
       setRuntimeDir(base)
