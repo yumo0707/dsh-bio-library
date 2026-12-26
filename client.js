@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    const VERSION = '1.1.1'
+const VERSION = '1.1.2'
 const RPC_BASE = '/_dsh/dsh-bio-library'
     const PANEL_ID = 'biolit'
     const READER_PANEL_ID = 'biolit-reader'
@@ -78,7 +78,7 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
         uploadStart: 'Upload & scan',
         uploading: 'Uploading and scanning…',
         autoClassify: 'Auto AI-classify into category folders',
-        autoClassifyHint: 'Each new PDF is classified by AI and moved into its matching category folder automatically.',
+      autoClassifyHint: 'Each new PDF is classified by AI and moved into its matching category folder automatically. The first automatic classification also downloads the local ONNX embedding model (~129 MB) automatically and reuses it afterwards.',
         mainFolder: 'Main folder',
         changeFolder: 'Change location',
         openFolder: 'Open folder',
@@ -267,7 +267,7 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
         uploadStart: '上传并扫描',
         uploading: '正在上传与扫描…',
         autoClassify: '上传后自动 AI 归类到对应文件夹',
-        autoClassifyHint: '每篇新 PDF 自动由 AI 选定主分区并移动到对应分类子文件夹，无需手动确认。',
+        autoClassifyHint: '每篇新 PDF 自动由 AI 选定主分区并移动到对应分类子文件夹，无需手动确认。首次自动归类会自动下载本地 ONNX 向量模型（约 129 MB），之后复用。',
         mainFolder: '主文件夹',
         changeFolder: '更改位置',
         openFolder: '打开文件夹',
@@ -453,6 +453,10 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       jobCanceled: 'Classification canceled.',
       jobFailed: 'Classification failed: {error}',
       jobDone: 'Classified {ok}/{total}, failed {fail}.',
+      jobDoneUnmatched: 'Classified {ok}/{total}, unmatched {unmatched}, failed {fail}.',
+      jobUnmatchedHint: 'No suitable existing category matched; left in the Inbox (classify manually or add a category).',
+      aiNoMatch: 'AI found no suitable existing category. The paper stays in the Inbox. Pick one below manually, or close this dialog and add a category first.',
+      chooseCategory: 'Choose a category',
       jobPending: 'Pending',
       jobClassifying: 'Classifying',
       jobSkipped: 'Skipped',
@@ -464,10 +468,10 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       classifyModelHint: 'Used for AI classification. "Follow DSH default" uses the model currently configured in DSH.',
       followCurrent: 'Follow DSH current default model',
       embeddingSection: 'Semantic prefilter (embedding)',
-      embeddingHint: 'Optional. Preselects 15 likely leaf categories before asking the LLM. When off, all taxonomy leaves are sent (with prompt prefix caching). Failures silently fall back to the full taxonomy.',
-      embedModeOff: 'Off (default, no embedding)',
+      embeddingHint: 'Built-in local ONNX semantic prefilter (default): preselects up to 15 likely leaf categories before the LLM makes the final choice. The ~129 MB Xenova/multilingual-e5-small model is downloaded automatically on the first automatic classification after the runtime is installed, then reused. Failures fall back to the full taxonomy.',
+      embedModeOff: 'Off',
       embedModeByok: 'Custom OpenAI-compatible Embedding API (BYOK)',
-      embedModeLocal: 'Local lightweight ONNX model (download ~120 MB)',
+      embedModeLocal: 'Local lightweight ONNX model (download ~129 MB)',
       baseUrlLabel: 'Base URL',
       apiKeyLabel: 'API Key',
       apiKeyHint: 'Leave blank to keep the saved key',
@@ -493,10 +497,10 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       embeddingTestFail: 'Connection failed: {error}',
       runtimeTitle: 'Runtime components',
       runtimeReady: 'Installed ({size} MB)',
-      runtimeMissing: 'Not installed — PDF parsing, full-text search and AI classification need this one-time download (~49 MB)',
+      runtimeMissing: 'Not installed — PDF parsing, full-text search and AI classification need this one-time download (~50 MB; about 130 MB after extraction)',
       downloadRuntime: 'Download & install runtime',
       downloadingRuntime: 'Downloading runtime… please wait',
-      runtimeDone: 'Runtime installed. Restart DSH to activate.',
+      runtimeDone: 'Runtime installed. Close this dialog and click Refresh in the main toolbar to activate it; restart DSH only if it is still reported missing.',
       runtimeBanner: 'BioLit runtime components are not installed yet. PDF parsing and AI classification are unavailable.',
       runtimeSourceLabel: 'Custom download source (optional)',
       runtimeSourceHint: 'Leave blank to use the default GitHub Release. Mirrors are tried in order if the primary source fails; every file is checked against sha256.',
@@ -505,7 +509,7 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       runtimeSaveSource: 'Save source',
       runtimeSourceSaved: 'Download source saved. {count} mirror(s) configured.',
       runtimeSourceFail: 'Failed to save source: {error}',
-      runtimeOpenSettings: 'Install runtime',
+      runtimeOpenSettings: 'Open runtime settings',
     })
 
     Object.assign(messages.zh, {
@@ -518,6 +522,10 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       jobCanceled: '已取消归类。',
       jobFailed: '归类失败：{error}',
       jobDone: '已归类 {ok}/{total}，失败 {fail}。',
+      jobDoneUnmatched: '已归类 {ok}/{total}，未匹配 {unmatched}，失败 {fail}。',
+      jobUnmatchedHint: '未匹配现有分类，已留在待归类（可手动归类或添加分类）',
+      aiNoMatch: 'AI 没有找到合适的现有分类，已保留在待归类。请在下方手动选择分类，或先关闭并通过「添加分类 / AI 添加分类」新增。',
+      chooseCategory: '请选择分类',
       jobPending: '等待中',
       jobClassifying: '归类中',
       jobSkipped: '已跳过',
@@ -529,10 +537,10 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       classifyModelHint: '用于 AI 归类；留空/选择「跟随 DSH 当前默认模型」则使用 DSH 当前配置的模型。',
       followCurrent: '跟随 DSH 当前默认模型',
       embeddingSection: '语义预筛（Embedding）',
-      embeddingHint: '可选功能：先用向量检索从全部分类中筛出最可能的 15 个叶子分类，再交给大模型判断；关闭时发送全部分类树（利用前缀缓存）。Embedding 失败会自动静默回退为全分类树。',
-      embedModeOff: '关闭（默认，不依赖 Embedding）',
+      embeddingHint: '默认内置本地 ONNX 语义预筛：先用向量检索从全部分类中筛出最可能的 15 个叶子分类，再交给大模型判断。装好运行时后，首次自动归类会自动从 hf-mirror 下载约 129 MB 的 Xenova/multilingual-e5-small 模型，之后复用；预筛失败会静默回退为全分类树。',
+      embedModeOff: '关闭',
       embedModeByok: '自定义 OpenAI 兼容 Embedding API（BYOK）',
-      embedModeLocal: '本地轻量 ONNX 模型（约 120 MB，一键下载）',
+      embedModeLocal: '本地轻量 ONNX 模型（约 129 MB，首次自动归类时自动下载）',
       baseUrlLabel: 'Base URL',
       apiKeyLabel: 'API Key',
       apiKeyHint: '留空表示保持已保存的 Key 不变',
@@ -558,10 +566,10 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       embeddingTestFail: '连接失败：{error}',
       runtimeTitle: '运行时组件',
       runtimeReady: '已安装（{size} MB）',
-      runtimeMissing: '未安装 — PDF 解析、全文检索与 AI 归类需要一次性下载（约 49 MB）',
+      runtimeMissing: '未安装 — PDF 解析、全文检索与 AI 归类需要一次性下载（约 50 MB；解压后约 130 MB）',
       downloadRuntime: '下载并安装运行时',
       downloadingRuntime: '正在下载运行时，请稍候…',
-      runtimeDone: '运行时组件已安装，重启 DSH 后生效。',
+      runtimeDone: '运行时组件已安装。关闭本窗口后点主界面「刷新」即可生效；若仍提示缺失再重启 DSH。',
       runtimeBanner: 'BioLit 运行时组件尚未安装，暂无法解析 PDF 和进行 AI 归类。',
       runtimeSourceLabel: '自定义下载源（可选）',
       runtimeSourceHint: '留空使用默认 GitHub Release；主源失败时按顺序尝试镜像；每个源都会校验 sha256。',
@@ -570,7 +578,7 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       runtimeSaveSource: '保存下载源',
       runtimeSourceSaved: '下载源已保存，已配置 {count} 个镜像。',
       runtimeSourceFail: '保存下载源失败：{error}',
-      runtimeOpenSettings: '去安装运行时',
+      runtimeOpenSettings: '打开运行时设置',
     })
 
     Object.assign(messages.en, {
@@ -1766,13 +1774,16 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
                 const results = j.results || []
                 const ok = results.filter((r) => r.status === 'done').length
                 const fail = results.filter((r) => r.status === 'failed').length + (j.errors || []).length
+                const unmatched = results.filter((r) => r.status === 'unmatched').length
                 const warnings = []
                 for (const r of results) if (r.status === 'failed') warnings.push(r.uid + ': ' + (r.error || '归类失败'))
                 for (const w of j.warnings || []) warnings.push(w)
                 for (const e of j.errors || []) warnings.push(e)
                 const msg = j.phase === 'canceled' ? tt('jobCanceled')
                   : j.phase === 'failed' ? tt('jobFailed', { error: (j.errors || []).join('; ') || 'unknown' })
-                    : tt('jobDone', { ok, total: j.total || 0, fail })
+                    : unmatched
+                      ? tt('jobDoneUnmatched', { ok, total: j.total || 0, unmatched, fail })
+                      : tt('jobDone', { ok, total: j.total || 0, fail })
                 onDoneRef.current(msg, warnings.length ? tt('scanErrors', { text: warnings.join('; ') }) : '', true, j.state || null)
               }
               return
@@ -1863,7 +1874,10 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
           const results = j.results || []
           const ok = results.filter((r) => r.status === 'done').length
           const fail = results.filter((r) => r.status === 'failed').length + (j.errors || []).length
-          return t('jobDone', { ok, total: j.total || 0, fail })
+          const unmatched = results.filter((r) => r.status === 'unmatched').length
+          return unmatched
+            ? t('jobDoneUnmatched', { ok, total: j.total || 0, unmatched, fail })
+            : t('jobDone', { ok, total: j.total || 0, fail })
         }
         return ''
       }
@@ -1895,10 +1909,11 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
               h('div', { style: { width: pct + '%', height: '100%', background: 'var(--dsw-alias-brand-primary, #2563eb)', transition: 'width 0.2s' } })
             ) : null,
             results.length ? results.map((r, i) => {
-              const sym = r.status === 'done' ? '✓' : r.status === 'failed' ? '✗' : r.status === 'skipped' ? '–' : '…'
+              const sym = r.status === 'done' ? '✓' : r.status === 'failed' ? '✗' : r.status === 'unmatched' ? '○' : r.status === 'skipped' ? '–' : '…'
               const label = r.status === 'done'
                 ? (r.title || r.uid) + ' → ' + (r.primary || '') + '  [' + (r.folder || '') + ']'
                 : r.status === 'failed' ? r.uid + ': ' + (r.error || '归类失败')
+                  : r.status === 'unmatched' ? (r.title || r.uid) + '：' + t('jobUnmatchedHint')
                   : r.status === 'skipped' ? r.uid + (r.error ? ': ' + r.error : '')
                     : (r.title || r.uid)
               return h('div', { key: r.uid || i, style: { color: r.status === 'failed' ? '#b91c1c' : undefined } }, sym + ' ' + label)
@@ -2383,8 +2398,12 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
           loading ? h('div', { className: 'bib-ai-box' },
             h('span', { className: 'bib-spin' }), t('aiThinking') + ' ' + durationText(elapsed, t)) : null,
           suggestion ? h('div', { className: 'bib-ai-box' },
-            h('div', null, h('span', { className: 'bib-ai-label' }, t('targetLabel')),
-              h('strong', null, suggestion.primary + ' ' + ((leaves.find((l) => l.code === suggestion.primary) || {}).path_label || ''))),
+            suggestion.unmatched
+              ? h('div', null, h('span', { className: 'bib-ai-label' }, t('targetLabel')),
+                  h('strong', null, t('jobUnmatchedHint')),
+                  h('div', { style: { marginTop: 4 } }, t('aiNoMatch')))
+              : h('div', null, h('span', { className: 'bib-ai-label' }, t('targetLabel')),
+                  h('strong', null, suggestion.primary + ' ' + ((leaves.find((l) => l.code === suggestion.primary) || {}).path_label || ''))),
             suggestion.reason ? h('div', { style: { marginTop: 4 } }, h('span', { className: 'bib-ai-label' }, t('aiReason')), suggestion.reason) : null,
             suggestion.model ? h('div', { style: { marginTop: 4, color: 'var(--dsw-alias-label-tertiary)' } },
               t('aiModel') + ': ' + suggestion.provider + ' / ' + suggestion.model) : null,
@@ -2394,6 +2413,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
             h('label', null, t('targetLabel') + '（可修改）'),
             h('input', { className: 'bib-input', placeholder: t('searchLeaf'), value: filter, onChange: (e) => setFilter(e.target.value) }),
             h('select', { className: 'bib-select', style: { marginTop: 6 }, value: primary, onChange: (e) => setPrimary(e.target.value) },
+              h('option', { value: '', disabled: true }, t('chooseCategory')),
               filtered.slice(0, 300).map((l) => h('option', { key: l.code, value: l.code }, l.code + ' ' + l.path_label))
             )
           ) : null,

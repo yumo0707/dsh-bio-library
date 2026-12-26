@@ -30,6 +30,19 @@ except Exception:  # noqa: BLE001
 
 _DOI_RE = re.compile(r'\b10\.\d{4,9}/[^\s"\'<>]+', re.IGNORECASE)
 
+# arXiv PDFs (and some journal layouts) put a license/attribution block before
+# the paper title.  The block has no PDF metadata title to override it, so the
+# plain-text fallback must not mistake those lines for the title.
+_TITLE_BOILERPLATE_RE = re.compile(
+    r"provided\s+proper\s+attribution"
+    r"|reproduce\s+the\s+tables\s+and\s+figures"
+    r"|solely\s+for\s+use\s+in\s+journalistic"
+    r"|journalistic\s+or\s+scholarly\s+works?"
+    r"|scholarly\s+works?\b"
+    r"|hereby\s+grants?\s+permission",
+    re.IGNORECASE,
+)
+
 
 def normalize_doi(value: str | None) -> str | None:
     if value is None:
@@ -57,7 +70,41 @@ def _collapse(text: str | None) -> str:
     return re.sub(r"\s+", " ", text or "").strip()
 
 
-def _title_from_first_page(first_page: str, fallback: str) -> str:
+def _page_line_layout(page) -> list[dict]:
+    """Return line text/font metrics for one PyMuPDF page (best effort)."""
+    try:
+        data = page.get_text("dict")
+    except Exception:  # noqa: BLE001
+        return []
+    out: list[dict] = []
+    for block in data.get("blocks", []):
+        for line in block.get("lines", []) or []:
+            spans = [s for s in (line.get("spans", []) or []) if str(s.get("text", "")).strip()]
+            if not spans:
+                continue
+            text = "".join(str(s.get("text", "")) for s in spans)
+            weights = [max(1, len(str(s.get("text", "")).strip())) for s in spans]
+            sizes = [float(s.get("size") or 0) for s in spans]
+            weight_sum = sum(weights) or 1
+            out.append({
+                "text": _collapse(text),
+                "size": round(sum(sz * w for sz, w in zip(sizes, weights)) / weight_sum, 2),
+                "max_size": round(max(sizes), 2),
+            })
+    return out
+
+
+def _norm_line_key(text: str) -> str:
+    # PyMuPDF's dict spans sometimes omit spaces that its plain-text export
+    # inserts.  Compare lines with whitespace removed so both views line up.
+    return re.sub(r"\s+", "", text or "").lower()
+
+
+def _title_from_first_page(
+    first_page: str,
+    fallback: str,
+    layout: list[dict] | None = None,
+) -> str:
     skip_prefixes = (
         "abstract",
         "doi",
@@ -75,19 +122,64 @@ def _title_from_first_page(first_page: str, fallback: str) -> str:
         "research article",
         "review article",
     )
-    for line in first_page.splitlines():
+    lines = first_page.splitlines()
+    # Map our plain-text lines (which preserve spaces) to the font metrics of
+    # the corresponding PyMuPDF layout line.  Absent/pypdf paths leave all
+    # sizes at zero and fall through to the plain-text heuristic below.
+    size_by_key: dict[str, float] = {}
+    for item in layout or []:
+        if not isinstance(item, dict):
+            continue
+        key = _norm_line_key(str(item.get("text", "")))
+        if not key:
+            continue
+        size = float(item.get("max_size") or item.get("size") or 0)
+        if size > size_by_key.get(key, 0):
+            size_by_key[key] = size
+    line_sizes = [size_by_key.get(_norm_line_key(line), 0) for line in lines]
+    weights: dict[float, int] = {}
+    for line, size in zip(lines, line_sizes):
+        if size > 0:
+            weights[round(size, 1)] = weights.get(round(size, 1), 0) + len(_norm_line_key(line))
+    body_size = max(weights, key=weights.get) if weights else 0
+
+    candidates: list[tuple[int, str, float]] = []
+    for idx, line in enumerate(lines):
         candidate = _collapse(line)
         if not 8 <= len(candidate) <= 350:
             continue
         low = candidate.lower()
+        # The title is normally above the Abstract heading.  Do not let a
+        # long author/affiliation block or section heading become a candidate
+        # once the paper body has started.
+        if re.fullmatch(r"(?:abstract|summary|摘\s*要)(?:\s*[:：.\-–—].*)?", low):
+            break
         if low.startswith(skip_prefixes) or "@" in candidate:
             continue
         if re.fullmatch(r"[\d\s.\-–—/]+", candidate):
             continue
         if re.search(r"https?://|www\.", low):
             continue
-        return candidate
-    return fallback
+        if _TITLE_BOILERPLATE_RE.search(candidate):
+            continue
+        candidates.append((idx, candidate, line_sizes[idx]))
+    if not candidates:
+        return fallback
+
+    # Journals/arXiv often use a noticeably larger font for the title.  Take
+    # the largest font before Abstract (including wrapped title lines that
+    # share that size).  The existing first-line heuristic remains for
+    # layouts where title and body use the same size.
+    max_size = max(size for _, _, size in candidates)
+    if max_size >= 9 and max_size >= body_size * 1.15:
+        title_lines = [
+            text for _, text, size in candidates
+            if size >= max_size * 0.92
+        ]
+        if title_lines:
+            return _collapse(" ".join(title_lines))[:350]
+
+    return candidates[0][1]
 
 
 def _abstract_from_text(text: str) -> str:
@@ -141,14 +233,19 @@ def _read_fitz(path: Path, first: int, last: int) -> tuple[int, list[str], dict]
         hi = min(total, max(0, last))
         lo = max(0, first)
         pages: list[str] = []
+        first_page_layout: list[dict] | None = None
         for idx in range(lo, hi):
             try:
-                pages.append(_clean_text(doc.load_page(idx).get_text("text")))
+                page = doc.load_page(idx)
+                pages.append(_clean_text(page.get_text("text")))
+                if idx == lo:
+                    first_page_layout = _page_line_layout(page)
             except Exception:  # noqa: BLE001
                 pages.append("")
         meta = dict(doc.metadata or {})
         meta["__Title"] = meta.get("title") or ""
         meta["__Author"] = meta.get("author") or ""
+        meta["__FirstPageLayout"] = first_page_layout or []
         return total, pages, meta
     finally:
         try:
@@ -224,7 +321,9 @@ def extract_pdf(path: str | Path, max_pages: int | None = None) -> Extraction:
     meta_authors = re.sub(r"\s*[;；]\s*", "; ", meta_authors)
 
     first_page = pages[0] if pages else ""
-    title = meta_title if meta_title and len(meta_title) >= 4 else _title_from_first_page(first_page, fallback_title)
+    title = meta_title if meta_title and len(meta_title) >= 4 else _title_from_first_page(
+        first_page, fallback_title, metadata.get("__FirstPageLayout")
+    )
     preview = "\n".join(pages[:2])
     doi = None
     doi_match = _DOI_RE.search(preview) or _DOI_RE.search("\n".join(pages[:5]))

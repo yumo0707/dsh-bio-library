@@ -442,6 +442,16 @@ function syncMcpDataDir() {
 // optionally at call sites instead of requiring it as an injection.
 export const inject = ['connection', 'webServer', 'llm']
 
+// AI classification outcome before any file/DB mutation.  "NONE" is an
+// explicit model answer meaning "none of the offered leaves fit"; it is not a
+// malformed code and must not be reported as a classification failure.
+export function classifyDisposition(value, validCodes, candidateCodes = null) {
+  const primary = String(value ?? '').trim()
+  if (primary.toUpperCase() === 'NONE') return { primary: 'NONE', state: 'unmatched' }
+  const valid = Boolean(primary) && validCodes.has(primary)
+  return { primary, state: valid && (!candidateCodes || candidateCodes.has(primary)) ? 'accepted' : 'invalid' }
+}
+
 function respond(res, status, payload) {
   if (res.writableEnded || res.destroyed) return
   res.statusCode = status
@@ -1300,11 +1310,13 @@ export function apply(ctx, config = {}) {
       if (!parsed || parsed.primary === undefined || parsed.primary === null || String(parsed.primary).trim() === '') {
         throw new Error('AI 未返回有效归类结果：' + String(r.text || '').slice(0, 240))
       }
-      const primary = String(parsed.primary).trim()
-      const candCodes = candList ? new Set(candList.map((l) => l.code)) : null
-      const ok = primary !== 'NONE' && validCodes.has(primary) && (!candCodes || candCodes.has(primary))
-      if (!ok) {
-        return { parsed: null, primary, provider: r.provider, model: r.model }
+      const disposition = classifyDisposition(parsed.primary, validCodes, candList ? new Set(candList.map((l) => l.code)) : null)
+      const primary = disposition.primary
+      if (disposition.state !== 'accepted') {
+        return {
+          parsed: null, primary, provider: r.provider, model: r.model,
+          rawParsed: parsed, noMatch: disposition.state === 'unmatched',
+        }
       }
       return { parsed, primary, provider: r.provider, model: r.model }
     }
@@ -1324,7 +1336,35 @@ export function apply(ctx, config = {}) {
       res = await runOnce(null, true)
     }
     if (!res.parsed) {
-      throw new Error(`AI 给出了不在分类树中的代码 ${res.primary || 'NONE'}`)
+      if (res.noMatch) {
+        // The model explicitly abstained after both the candidate pass and
+        // the full-taxonomy retry.  That is a valid user-facing outcome: the
+        // paper stays in the inbox and the user can classify it manually or
+        // add a category.  Keep any metadata suggestions for the manual
+        // dialog, but do not move/classify the paper.
+        const p = res.rawParsed || {}
+        return {
+          uid,
+          unmatched: true,
+          primary: '',
+          tags: normalizeTags(p.tags),
+          reason: String(p.reason || ''),
+          title: p.title ? String(p.title) : '',
+          authors: p.authors ? String(p.authors) : '',
+          year: p.year ? String(p.year).slice(0, 4) : '',
+          venue: p.venue ? String(p.venue) : '',
+          doi: p.doi ? String(p.doi) : '',
+          provider: res.provider,
+          model: res.model,
+          usedCandidates,
+          warning,
+          sentChars: stats.sentChars,
+          calls: stats.calls,
+          usage: stats.usage,
+          retriedFullTree: stats.retriedFullTree,
+        }
+      }
+      throw new Error(`AI 返回了无法识别的分类代码 ${res.primary || '(空)'}，请重试或手动选择分类`)
     }
     const parsed = res.parsed
     return {
@@ -1639,9 +1679,10 @@ export function apply(ctx, config = {}) {
   }
 
   function summarizeJob(job) {
-    const totals = { done: 0, sentChars: 0, calls: 0, fullTreeRetries: 0, usage: {} }
+    const totals = { done: 0, unmatched: 0, sentChars: 0, calls: 0, fullTreeRetries: 0, usage: {} }
     for (const r of job.results || []) {
       if (r.status === 'done') totals.done++
+      if (r.status === 'unmatched') totals.unmatched++
       totals.sentChars += r.sentChars || 0
       totals.calls += r.calls || 0
       if (r.retriedFullTree) totals.fullTreeRetries++
@@ -1707,6 +1748,24 @@ export function apply(ctx, config = {}) {
     try {
       const s = await classifyWithLlm(uid, { signal: job.controller.signal })
       if (s.warning) addJobWarning(job, s.warning)
+      if (s.unmatched) {
+        entry.status = 'unmatched'
+        entry.reason = s.reason || ''
+        entry.tags = s.tags || []
+        entry.usedCandidates = !!s.usedCandidates
+        entry.retriedFullTree = !!s.retriedFullTree
+        entry.sentChars = s.sentChars || 0
+        entry.calls = s.calls || 0
+        entry.usage = s.usage || {}
+        entry.suggestion = {
+          title: s.title || '',
+          authors: s.authors || '',
+          year: s.year || '',
+          venue: s.venue || '',
+          doi: s.doi || '',
+        }
+        return
+      }
       const res = await callWorker('classify', {
         uid,
         primary: s.primary,
