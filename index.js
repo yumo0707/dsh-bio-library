@@ -35,6 +35,7 @@ const ROUTE_PREFIX = '/_dsh/dsh-bio-library'
 const MAX_BODY = 256 * 1024 * 1024
 const DEFAULT_RUNTIME_URL = 'https://github.com/yumo0707/dsh-bio-library/releases/download/v1.1.0/biolit-runtime-win-x64-1.1.0.tgz'
 const DEFAULT_RUNTIME_SHA256 = 'c0e2bffda49ea8464a54295f5e8d9a15756d09f6e5955e297f9ef7716a55edaf'
+const DEFAULT_RUNTIME_BYTES = 50480668
 const VALID_READ_STATUS = new Set(['unread', 'skimming', 'close_reading', 'noted', 'reproduced'])
 const STRUCTURED_FIELDS = [
   ['question', '研究问题'],
@@ -752,7 +753,7 @@ export function apply(ctx, config = {}) {
   function callWorker(method, args, timeoutMs = 600000, dataDirOverride, opts = {}) {
     const py = resolvePython()
     if (!existsSync(py)) {
-      return Promise.reject(new Error('缺少 Python 运行时组件，请在「设置 → 运行时组件」下载安装（约 49 MB）后重试'))
+      return Promise.reject(new Error('缺少 Python 运行时组件，请在「设置 → 运行时组件」下载安装（约 50 MB）后重试'))
     }
     const env = dataDirOverride
       ? {
@@ -2799,6 +2800,15 @@ export function apply(ctx, config = {}) {
     return list
   }
 
+  // Live progress for the single in-flight runtime download.  The client
+  // polls runtime_status while download_runtime is awaited so the settings
+  // dialog can show a real progress bar, current source and fallback state.
+  let runtimeDownloadState = null
+  function runtimeDownloadSnapshot() {
+    if (!runtimeDownloadState) return null
+    return { ...runtimeDownloadState, failures: [...(runtimeDownloadState.failures || [])] }
+  }
+
   function runtimeStatus() {
     const base = runtimeBaseDir()
     const py = resolvePython()
@@ -2819,9 +2829,10 @@ export function apply(ctx, config = {}) {
       customUrl: saved.url,
       customMirrors: [...(saved.mirrors || [])],
       sha256: DEFAULT_RUNTIME_SHA256,
+      download: runtimeDownloadSnapshot(),
     }
   }
-  function downloadToFile(url, dest, maxRedirects = 6) {
+  function downloadToFile(url, dest, maxRedirects = 6, onProgress = null, expectedBytes = 0) {
     return new Promise((resolve, reject) => {
       let u
       try { u = new URL(url) } catch { return reject(new Error('运行时下载地址不合法')) }
@@ -2832,7 +2843,7 @@ export function apply(ctx, config = {}) {
         if (code >= 300 && code < 400 && res.headers.location) {
           res.resume()
           if (maxRedirects <= 0) return reject(new Error('运行时包重定向次数过多'))
-          return resolve(downloadToFile(new URL(res.headers.location, u).href, dest, maxRedirects - 1))
+          return resolve(downloadToFile(new URL(res.headers.location, u).href, dest, maxRedirects - 1, onProgress, expectedBytes))
         }
         if (code !== 200) {
           res.resume()
@@ -2840,11 +2851,26 @@ export function apply(ctx, config = {}) {
         }
         const hash = createHash('sha256')
         let bytes = 0
+        const declared = Number(res.headers && res.headers['content-length'] || 0)
+        const total = Number.isFinite(declared) && declared > 0 ? declared : expectedBytes
+        let lastReport = 0
+        if (typeof onProgress === 'function') onProgress({ received: 0, total })
         const tee = new Transform({
-          transform(chunk, _enc, cb) { bytes += chunk.length; hash.update(chunk); cb(null, chunk) },
+          transform(chunk, _enc, cb) {
+            bytes += chunk.length
+            hash.update(chunk)
+            if (typeof onProgress === 'function' && (Date.now() - lastReport >= 150 || (total > 0 && bytes >= total))) {
+              lastReport = Date.now()
+              onProgress({ received: bytes, total })
+            }
+            cb(null, chunk)
+          },
         })
         pipeline(res, tee, createWriteStream(dest)).then(
-          () => resolve({ bytes, sha256: hash.digest('hex') }),
+          () => {
+            if (typeof onProgress === 'function') onProgress({ received: bytes, total })
+            resolve({ bytes, sha256: hash.digest('hex') })
+          },
           reject
         )
       })
@@ -2859,6 +2885,15 @@ export function apply(ctx, config = {}) {
   async function downloadRuntime(args = {}) {
     const candidates = runtimeSourceCandidates(args)
     const expectedSha = String(args.sha256 || process.env.BIOLIT_RUNTIME_SHA256 || DEFAULT_RUNTIME_SHA256).trim().toLowerCase()
+    if (runtimeDownloadState && ['connecting', 'downloading', 'verifying', 'extracting'].includes(runtimeDownloadState.state)) {
+      throw new Error('运行时正在下载，请稍候')
+    }
+    const expectedTotal = expectedSha === DEFAULT_RUNTIME_SHA256 ? DEFAULT_RUNTIME_BYTES : 0
+    runtimeDownloadState = {
+      state: 'connecting', received: 0, total: expectedTotal, percent: 0,
+      sourceIndex: 1, sourceCount: candidates.length, sourceLabel: shortSourceLabel(candidates[0] || ''),
+      failures: [], startedAt: Date.now(), updatedAt: Date.now(), error: '', lastError: '',
+    }
     const base = runtimeBaseDir()
     mkdirSync(base, { recursive: true })
     const tmp = join(base, '.runtime-download.tgz')
@@ -2867,9 +2902,25 @@ export function apply(ctx, config = {}) {
       let bytes = 0
       let got = ''
       let usedUrl = ''
-      for (const url of candidates) {
+      for (let ci = 0; ci < candidates.length; ci++) {
+        const url = candidates[ci]
+        Object.assign(runtimeDownloadState, {
+          state: 'connecting', sourceIndex: ci + 1, sourceCount: candidates.length,
+          sourceLabel: shortSourceLabel(url), received: 0, percent: 0, updatedAt: Date.now(),
+        })
         try {
-          const r = await downloadToFile(url, tmp)
+          const r = await downloadToFile(url, tmp, 6, (p) => {
+            if (!runtimeDownloadState) return
+            const total = p.total > 0 ? p.total : expectedTotal
+            runtimeDownloadState.state = 'downloading'
+            runtimeDownloadState.received = p.received
+            runtimeDownloadState.total = total
+            runtimeDownloadState.percent = total > 0 ? Math.min(100, Math.round(p.received * 1000 / total) / 10) : null
+            runtimeDownloadState.updatedAt = Date.now()
+          }, expectedTotal)
+          Object.assign(runtimeDownloadState, {
+            state: 'verifying', received: r.bytes, total: r.bytes, percent: 100, updatedAt: Date.now(),
+          })
           if (expectedSha && r.sha256 !== expectedSha) {
             throw new Error(`sha256 校验失败（期望 ${expectedSha.slice(0, 12)}…，实际 ${r.sha256.slice(0, 12)}…）`)
           }
@@ -2878,12 +2929,20 @@ export function apply(ctx, config = {}) {
           usedUrl = url
           break
         } catch (err) {
-          failures.push(`${shortSourceLabel(url)}: ${(err && err.message) || String(err)}`)
+          const failure = `${shortSourceLabel(url)}: ${(err && err.message) || String(err)}`
+          failures.push(failure)
+          Object.assign(runtimeDownloadState, {
+            state: 'retrying', received: 0, total: expectedTotal, percent: 0,
+            lastError: failure, failures: [...failures], updatedAt: Date.now(),
+          })
         }
       }
       if (!usedUrl) {
         throw new Error('全部下载源均失败：' + failures.join('；').slice(0, 800))
       }
+      Object.assign(runtimeDownloadState, {
+        state: 'extracting', sourceLabel: shortSourceLabel(usedUrl), received: bytes, total: bytes, percent: 100, updatedAt: Date.now(),
+      })
       const tarExe = process.platform === 'win32' && existsSync('C:\\Windows\\System32\\tar.exe')
         ? 'C:\\Windows\\System32\\tar.exe' : 'tar'
       await new Promise((ok, fail) => {
@@ -2897,7 +2956,15 @@ export function apply(ctx, config = {}) {
         installedAt: new Date().toISOString(), url: usedUrl, sha256: got, bytes, failures,
       }))
       setRuntimeDir(base)
+      Object.assign(runtimeDownloadState, { state: 'done', updatedAt: Date.now() })
       return { ok: true, ...runtimeStatus(), bytes, usedUrl, failures }
+    } catch (err) {
+      if (runtimeDownloadState) {
+        Object.assign(runtimeDownloadState, {
+          state: 'error', error: String((err && err.message) || err), updatedAt: Date.now(),
+        })
+      }
+      throw err
     } finally {
       try { rmSync(tmp, { force: true }) } catch { /* ignore */ }
     }

@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-const VERSION = '1.1.2'
+const VERSION = '1.1.3'
 const RPC_BASE = '/_dsh/dsh-bio-library'
     const PANEL_ID = 'biolit'
     const READER_PANEL_ID = 'biolit-reader'
@@ -500,6 +500,13 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       runtimeMissing: 'Not installed — PDF parsing, full-text search and AI classification need this one-time download (~50 MB; about 130 MB after extraction)',
       downloadRuntime: 'Download & install runtime',
       downloadingRuntime: 'Downloading runtime… please wait',
+      runtimeStarting: 'Connecting to runtime download source…',
+      runtimeConnecting: 'Connecting to source {index}/{count}: {source}…',
+      runtimeProgress: 'Downloading {received} / {total} MB ({percent}%) · source {index}/{count}: {source}',
+      runtimeVerifying: 'Download complete — verifying sha256…',
+      runtimeExtracting: 'Checksum verified — extracting runtime (~130 MB)…',
+      runtimeRetrying: 'Source {index}/{count} failed: {error}',
+      runtimeFailureCount: '{count} source(s) failed; trying the next mirror automatically. Last error: {error}',
       runtimeDone: 'Runtime installed. Close this dialog and click Refresh in the main toolbar to activate it; restart DSH only if it is still reported missing.',
       runtimeBanner: 'BioLit runtime components are not installed yet. PDF parsing and AI classification are unavailable.',
       runtimeSourceLabel: 'Custom download source (optional)',
@@ -569,6 +576,13 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       runtimeMissing: '未安装 — PDF 解析、全文检索与 AI 归类需要一次性下载（约 50 MB；解压后约 130 MB）',
       downloadRuntime: '下载并安装运行时',
       downloadingRuntime: '正在下载运行时，请稍候…',
+      runtimeStarting: '正在连接运行时下载源…',
+      runtimeConnecting: '正在连接下载源 {index}/{count}：{source}…',
+      runtimeProgress: '正在下载 {received} / {total} MB（{percent}%） · 下载源 {index}/{count}：{source}',
+      runtimeVerifying: '下载完成，正在校验 sha256…',
+      runtimeExtracting: '校验通过，正在解压运行时（约 130 MB）…',
+      runtimeRetrying: '下载源 {index}/{count} 失败：{error}',
+      runtimeFailureCount: '已有 {count} 个下载源失败，正在自动尝试下一个镜像。上一源：{error}',
       runtimeDone: '运行时组件已安装。关闭本窗口后点主界面「刷新」即可生效；若仍提示缺失再重启 DSH。',
       runtimeBanner: 'BioLit 运行时组件尚未安装，暂无法解析 PDF 和进行 AI 归类。',
       runtimeSourceLabel: '自定义下载源（可选）',
@@ -3775,6 +3789,20 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
           setRuntimeDownloading(false)
         }
       }
+      useEffect(() => {
+        if (!runtimeDownloading) return
+        let alive = true
+        let timer = null
+        const tick = async () => {
+          try {
+            const r = await rpc('runtime_status', {}, 20000)
+            if (alive && r) setRuntimeInfo(r)
+          } catch { /* transient poll error while the long download RPC is in flight */ }
+          if (alive) timer = setTimeout(tick, 500)
+        }
+        tick()
+        return () => { alive = false; if (timer) clearTimeout(timer) }
+      }, [runtimeDownloading])
       const saveRuntimeSource = async () => {
         setSourceMsg('')
         setSourceSaving(true)
@@ -3898,6 +3926,28 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
       const readingSaved = readingChoice && !hasChoice(readingChoice) ? readingChoice : null
       const cur = llmOptions.current
       const curTheme = THEME_LIST.find((x) => x.id === themeChoice) || THEME_LIST[1]
+      const rd = runtimeInfo && runtimeInfo.download
+      const rdPct = rd && typeof rd.percent === 'number' ? Math.max(0, Math.min(100, rd.percent)) : 0
+      const rdBusy = runtimeDownloading && (!rd || ['connecting', 'downloading', 'verifying', 'extracting', 'retrying'].includes(rd.state))
+      // Decimal MB matches the "~50 MB" size shown in the UI (50,480,668 B).
+      const rdMb = (n) => (Math.max(0, Number(n) || 0) / 1e6).toFixed(1)
+      let runtimeProgressLine = ''
+      if (rd) {
+        if (rd.state === 'connecting') {
+          runtimeProgressLine = t('runtimeConnecting', { index: rd.sourceIndex || 1, count: rd.sourceCount || 1, source: rd.sourceLabel || '' })
+        } else if (rd.state === 'downloading') {
+          runtimeProgressLine = t('runtimeProgress', {
+            received: rdMb(rd.received), total: rdMb(rd.total), percent: Math.floor(rdPct),
+            index: rd.sourceIndex || 1, count: rd.sourceCount || 1, source: rd.sourceLabel || '',
+          })
+        } else if (rd.state === 'verifying') runtimeProgressLine = t('runtimeVerifying')
+        else if (rd.state === 'extracting') runtimeProgressLine = t('runtimeExtracting')
+        else if (rd.state === 'retrying') {
+          runtimeProgressLine = t('runtimeRetrying', {
+            index: rd.sourceIndex || 1, count: rd.sourceCount || 1, error: String(rd.lastError || '').slice(0, 180),
+          })
+        }
+      }
       const followLabel = t('followCurrent') + (cur ? ' (' + cur.provider + ' / ' + cur.model + (cur.reasoning ? (cur.reasoningOff ? t('reasoningOffBadge') : t('reasoningBadge')) : '') + ')' : '')
       const fastAutoLabel = t('fastAutoLabel') + (cur ? '（当前默认：' + cur.provider + ' / ' + cur.model + (cur.reasoning ? (cur.reasoningOff ? t('reasoningOffBadge') : t('reasoningBadge')) : '') + '）' : '')
       return h('div', { className: 'bib-mask', onClick: (e) => { if (e.target === e.currentTarget) onClose() } },
@@ -3915,6 +3965,25 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
                 disabled: runtimeDownloading,
                 onClick: downloadRuntime,
               }, runtimeDownloading ? t('downloadingRuntime') : t('downloadRuntime')),
+              rdBusy ? h('div', { style: { marginTop: 8 } },
+                h('div', {
+                  role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.floor(rdPct),
+                  style: {
+                    height: 8, background: 'var(--dsw-alias-bg-tertiary, #e5e7eb)', borderRadius: 4, overflow: 'hidden',
+                  },
+                }, h('div', {
+                  style: {
+                    height: '100%', width: rd ? rdPct + '%' : '8%',
+                    background: 'var(--dsw-alias-brand-primary, #2563eb)', transition: 'width 0.2s',
+                  },
+                })),
+                h('p', { className: 'bib-hint', style: { marginTop: 4 } }, runtimeProgressLine || t('runtimeStarting')),
+                rd && rd.failures && rd.failures.length
+                  ? h('p', { className: 'bib-hint' }, t('runtimeFailureCount', {
+                      count: rd.failures.length, error: String(rd.lastError || '').slice(0, 180),
+                    }))
+                  : null
+              ) : null,
               runtimeErr ? h('p', { className: 'bib-hint', style: { color: 'var(--dsw-alias-state-error-primary)' } }, runtimeErr) : null,
               runtimeInfo.installedAt ? h('p', { className: 'bib-hint' }, t('runtimeDone')) : null,
               h('div', { className: 'bib-field', style: { marginTop: 8 } },
