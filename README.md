@@ -2,7 +2,7 @@
 
 在 DSH 安装（推荐，桌面应用）：打开侧栏 **插件** 页 → 点 **添加插件** → 在「包名或地址」输入 `dsh-bio-library`（或精确版本 `dsh-bio-library@1.1.0`）→ 安装 → 立即启用 → 重启 DSH。离线场景在同一个输入框粘贴 `dsh-bio-library-<版本>.tgz` 的绝对路径即可。
 
-首次启用后，打开插件顶栏「设置 → 运行时组件」点「下载并安装运行时」（约 49 MB，含便携 Python + ONNX 运行时，解压到 `%DSH_HOME%\bio-library-data\_data\runtime\`），即可使用 PDF 解析、全文检索与 AI 归类；语义预筛的本地 Embedding 模型（约 134 MB）另为可选下载。主包不含模型与运行时二进制。
+首次启用后，打开插件顶栏「设置 → 运行时组件」点「下载并安装运行时」（约 48 MB，含便携 Python + ONNX 运行时，解压到论文数据目录的 `_data/runtime/`），即可使用 PDF 解析、全文检索与 AI 归类；语义预筛的本地 Embedding 模型（约 134 MB）另为可选下载。主包不含模型与运行时二进制。若 GitHub Release 下载受限，可在同一设置区填写自定义主下载地址与镜像地址（每行一个），插件会按顺序尝试并逐一校验 sha256，失败自动回退下一个源。
 
 > 命令行安装只适用于命令行启动的 DSH（web profile）：`dsh plugin --profile web add dsh-bio-library`。**不要在 DSH 桌面应用运行时执行 `dsh plugin --profile desktop add ...`**：desktop profile 由 Electron 桌面应用独占（profile 的 `package.json` 文件锁），命令会等锁约 120 秒后失败；桌面应用请用上面的「添加插件」面板。
 
