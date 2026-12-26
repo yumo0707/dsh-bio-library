@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import shutil
 import sqlite3
@@ -781,6 +782,164 @@ class BioLit:
         finally:
             conn.close()
         return {"action": "updated", "paper_uid": real_uid, "tags_added": added, "paper": self.get_paper(real_uid)}
+
+    def delete_paper(self, uid: str) -> dict[str, Any]:
+        """Remove one paper from the library and keep its files recoverable.
+
+        The DB row and paper-specific index rows are removed in one
+        transaction.  The PDF, its sidecar ``.md`` note and its reading-state
+        JSON are moved to ``90_archive/trash/<UTC-stamp>-<uid>/`` together
+        with a manifest so the files can still be recovered manually.  If
+        anything fails before commit the DB is rolled back and moved files
+        are put back.  AI text caches are keyed by text hash only (not by
+        uid), so the shared cache is cleared; the taxonomy-level embedding
+        cache contains no paper data and is left intact.
+        """
+        ident = str(uid or "").strip()
+        if not ident:
+            raise ValueError("缺少论文编号 uid")
+        conn = connect(self.layout.db)
+        moved: list[tuple[Path, Path]] = []
+        trash_dir: Path | None = None
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT * FROM papers WHERE uid = ? COLLATE NOCASE", (ident,)
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"找不到论文：{ident!r}")
+            real_uid = row["uid"]
+            pid = int(row["paper_id"])
+            pdf_path = self.layout.resolve_rel(row["file_path"])
+            note_path = self._notes_path(row)
+            safe_uid = re.sub(r"[^A-Za-z0-9._-]", "_", real_uid) or "_"
+            reading_path = self.layout.data / "reading" / f"{safe_uid}.json"
+            tags = [
+                {"tag_type": t["tag_type"], "tag": t["tag"]}
+                for t in conn.execute(
+                    "SELECT tag_type, tag FROM paper_tags WHERE paper_id = ? ORDER BY tag_type, tag",
+                    (pid,),
+                ).fetchall()
+            ]
+            project_ids = [
+                int(r["project_id"])
+                for r in conn.execute(
+                    "SELECT project_id FROM project_papers WHERE uid = ?", (real_uid,)
+                ).fetchall()
+            ]
+
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            trash_root = self.layout.archive / "trash"
+            trash_root.mkdir(parents=True, exist_ok=True)
+            base = trash_root / f"{stamp}-{real_uid}"
+            trash_dir = base
+            suffix = 2
+            while trash_dir.exists():
+                trash_dir = trash_root / f"{stamp}-{real_uid}-{suffix}"
+                suffix += 1
+            trash_dir.mkdir(parents=True)
+
+            def move_if_exists(source: Path, name: str) -> bool:
+                if not source.exists():
+                    return False
+                if source.resolve() == trash_dir.resolve() or trash_dir.resolve() in source.resolve().parents:
+                    raise ValueError(f"待删除文件已在回收站中：{source}")
+                destination = trash_dir / name
+                if destination.exists():
+                    raise ValueError(f"回收站目标文件已存在：{destination.name}")
+                shutil.move(str(source), str(destination))
+                moved.append((source, destination))
+                return True
+
+            moved_pdf = move_if_exists(pdf_path, pdf_path.name)
+            moved_note = note_path != pdf_path and move_if_exists(note_path, note_path.name)
+            moved_reading = move_if_exists(reading_path, "reading.json")
+
+            now = utcnow()
+            page_count = int(conn.execute(
+                "SELECT COUNT(*) FROM paper_pages WHERE paper_id = ?", (pid,)
+            ).fetchone()[0])
+            fts_deleted = int(conn.execute(
+                "DELETE FROM papers_fts WHERE rowid = ?", (pid,)
+            ).rowcount)
+            tags_deleted = int(conn.execute(
+                "DELETE FROM paper_tags WHERE paper_id = ?", (pid,)
+            ).rowcount)
+            pages_deleted = int(conn.execute(
+                "DELETE FROM paper_pages WHERE paper_id = ?", (pid,)
+            ).rowcount)
+            project_links_deleted = int(conn.execute(
+                "DELETE FROM project_papers WHERE uid = ?", (real_uid,)
+            ).rowcount)
+            for project_id in project_ids:
+                conn.execute(
+                    "UPDATE projects SET updated_at = ? WHERE id = ?", (now, project_id)
+                )
+            ai_cache_cleared = int(conn.execute("DELETE FROM ai_cache").rowcount)
+            deleted = int(conn.execute(
+                "DELETE FROM papers WHERE paper_id = ?", (pid,)
+            ).rowcount)
+            if deleted != 1:
+                raise RuntimeError("删除论文记录失败（影响行数不为 1）")
+
+            manifest = {
+                "kind": "biolit-paper-trash",
+                "format": 1,
+                "deleted_at": now,
+                "paper": dict(row),
+                "tags": tags,
+                "project_ids": project_ids,
+                "files": {
+                    "pdf": pdf_path.name if moved_pdf else None,
+                    "note": note_path.name if moved_note else None,
+                    "reading": "reading.json" if moved_reading else None,
+                },
+                "removed": {
+                    "tags": tags_deleted,
+                    "pages": pages_deleted,
+                    "fts": fts_deleted,
+                    "project_links": project_links_deleted,
+                    "ai_cache": ai_cache_cleared,
+                },
+            }
+            (trash_dir / "manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            restore_failures: list[str] = []
+            for source, destination in reversed(moved):
+                try:
+                    if destination.exists():
+                        source.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(destination), str(source))
+                except Exception as exc:  # noqa: BLE001
+                    restore_failures.append(f"{destination.name}: {exc}")
+            if trash_dir is not None and not restore_failures:
+                shutil.rmtree(trash_dir, ignore_errors=True)
+            raise
+        finally:
+            conn.close()
+        return {
+            "ok": True,
+            "uid": real_uid,
+            "title": row["title"] or "",
+            "deleted_at": now,
+            "trash_dir": self.layout.relpath(trash_dir),
+            "files_moved": [d.name for _, d in moved],
+            "pdf_moved": moved_pdf,
+            "note_moved": moved_note,
+            "reading_moved": moved_reading,
+            "tags_deleted": tags_deleted,
+            "pages_deleted": pages_deleted,
+            "fts_deleted": fts_deleted,
+            "project_links_deleted": project_links_deleted,
+            "ai_cache_cleared": ai_cache_cleared,
+        }
 
     def archive(self, uid: str) -> dict[str, Any]:
         conn = connect(self.layout.db)

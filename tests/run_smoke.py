@@ -14,8 +14,10 @@ copied, never edited.
 
 import base64
 import importlib.util
+import json
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -163,6 +165,58 @@ def main() -> None:
     check("bibtex export", bib.get("count") == 1 and "@article{" in bib["text"], str(bib))
     ris = call("export_citations", {"format": "ris", "uids": [uid]})
     check("ris export", "TY  - JOUR" in ris["text"])
+
+    print("== 12. delete paper: transaction + trash + cleanup ==")
+    pdf_path = next((tmp / "10_library").rglob(f"{uid}.pdf"))
+    note_path = next((tmp / "10_library").rglob(f"{uid}.md"))
+    read_dir = tmp / "_data" / "reading"
+    read_dir.mkdir(parents=True, exist_ok=True)
+    read_file = read_dir / f"{uid}.json"
+    read_file.write_text('{"status":"close_reading","note":"reading state"}', encoding="utf-8")
+    dr = call("delete_paper", {"uid": uid})
+    info = dr.get("result", {})
+    check("delete returned ok", info.get("ok") is True and info.get("uid") == uid, str(info))
+    check("delete state shows zero library papers", dr.get("state", {}).get("stats", {}).get("library") == 0,
+          str(dr.get("state", {}).get("stats")))
+    trash = tmp / info.get("trash_dir", "")
+    check("trash dir created", trash.is_dir() and (trash / "manifest.json").is_file(), str(trash))
+    check("pdf moved to trash", (trash / pdf_path.name).is_file() and not pdf_path.exists())
+    check("note moved to trash", (trash / note_path.name).is_file() and not note_path.exists())
+    check("reading json moved to trash", (trash / "reading.json").is_file() and not read_file.exists())
+    manifest = json.loads((trash / "manifest.json").read_text(encoding="utf-8"))
+    check("manifest has paper metadata", manifest.get("paper", {}).get("uid") == uid
+          and bool(manifest.get("paper", {}).get("title")), str(manifest.get("paper", {}).get("uid")))
+    check("manifest records all removals", manifest.get("removed", {}).get("tags", 0) >= 1
+          and manifest.get("removed", {}).get("pages", 0) >= 1
+          and manifest.get("removed", {}).get("fts") == 1
+          and manifest.get("removed", {}).get("project_links") == 1
+          and manifest.get("removed", {}).get("ai_cache", 0) >= 1, str(manifest.get("removed")))
+    dbc = sqlite3.connect(str(tmp / "_data" / "library.db"))
+    counts = {
+        "papers": dbc.execute("SELECT COUNT(*) FROM papers").fetchone()[0],
+        "tags": dbc.execute("SELECT COUNT(*) FROM paper_tags").fetchone()[0],
+        "pages": dbc.execute("SELECT COUNT(*) FROM paper_pages").fetchone()[0],
+        "fts": dbc.execute("SELECT COUNT(*) FROM papers_fts").fetchone()[0],
+        "links": dbc.execute("SELECT COUNT(*) FROM project_papers").fetchone()[0],
+        "ai_cache": dbc.execute("SELECT COUNT(*) FROM ai_cache").fetchone()[0],
+        "embedding_cache": dbc.execute("SELECT COUNT(*) FROM embedding_cache").fetchone()[0],
+    }
+    dbc.close()
+    check("DB rows removed with no leftovers",
+          counts == {"papers": 0, "tags": 0, "pages": 0, "fts": 0, "links": 0, "ai_cache": 0, "embedding_cache": 1},
+          str(counts))
+    check("search no longer finds deleted paper",
+          call("search_papers", {"query": "ferroptosis", "scope": "all"}).get("total", 0) == 0)
+    try:
+        call("get_paper", {"uid": uid})
+        check("get_paper rejects deleted uid", False, "still found")
+    except Exception:
+        check("get_paper rejects deleted uid", True)
+    try:
+        call("delete_paper", {"uid": uid})
+        check("second delete rejected", False, "second delete succeeded")
+    except Exception:
+        check("second delete rejected", True)
 
     shutil.rmtree(tmp, ignore_errors=True)
     if FAILURES:

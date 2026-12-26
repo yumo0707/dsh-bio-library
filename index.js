@@ -3107,6 +3107,14 @@ export function apply(ctx, config = {}) {
     add_category: (args) => callWorker('add_category', args, 120000),
     classify: (args) => callWorker('classify', { ...args, tags: normalizeTags(args.tags) }, 300000),
     update: (args) => callWorker('update', { ...args, add_tags: normalizeTags(args.add_tags) }, 120000),
+    delete_paper: async (args) => {
+      const uid = String((args && args.uid) || '').trim()
+      if (!uid) throw new Error('缺少论文编号 uid')
+      const busy = [...jobs.values()].some((job) => !['done', 'failed', 'canceled'].includes(job.phase)
+        && (job.results || []).some((r) => r.uid === uid && ['pending', 'classifying'].includes(r.status)))
+      if (busy) throw new Error('这篇论文正在归类中，请等任务结束后再删除')
+      return callWorker('delete_paper', { uid }, 120000)
+    },
     get_note: (args) => callWorker('get_note', args, 60000),
     save_note: (args) => callWorker('save_note', args, 120000),
     ai_classify: (args, meta) => aiClassify(args, meta),

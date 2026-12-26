@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-const VERSION = '1.1.3'
+const VERSION = '1.1.4'
 const RPC_BASE = '/_dsh/dsh-bio-library'
     const PANEL_ID = 'biolit'
     const READER_PANEL_ID = 'biolit-reader'
@@ -194,6 +194,13 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
         projectSave: 'Save',
         projectDelete: 'Delete project',
         projectDeleteConfirm: 'Delete project "{name}"? Papers stay in their original categories.',
+        paperDelete: 'Delete paper',
+        paperDeleteTitle: 'Delete this paper?',
+        paperDeleteConfirm: 'Remove "{title}" from the library?',
+        paperDeleteDetail: 'The PDF, sidecar notes and reading state are moved to 90_archive/trash for recovery. The paper record, full-text index, tags, project links and AI text cache will be removed. Other papers are unaffected.',
+        paperDeleteTrashHint: 'Trash files must be recovered manually; the UI does not yet provide one-click restore.',
+        paperDeleteBusy: 'Deleting…',
+        paperDeletedMsg: 'Moved "{title}" to the trash folder: {path}',
         projectPickTitle: 'Add paper to projects',
         projectPickHint: 'Select one or more projects, or create a new one. A paper may belong to multiple projects.',
         projectNewInline: 'Create new project and add',
@@ -383,6 +390,13 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
         projectSave: '保存',
         projectDelete: '删除项目',
         projectDeleteConfirm: '删除项目「{name}」？论文不会被删除，只解除与这个项目的关联。',
+        paperDelete: '删除论文',
+        paperDeleteTitle: '删除这篇论文？',
+        paperDeleteConfirm: '要从论文库移除「{title}」吗？',
+        paperDeleteDetail: 'PDF、同名笔记和阅读记录会移到图书文件夹的 90_archive/trash（可手动找回）；数据库记录、全文索引、标签、项目关联和 AI 文本缓存将一并清除。不影响其它论文。',
+        paperDeleteTrashHint: '回收站文件需手动找回，界面暂不提供一键恢复。',
+        paperDeleteBusy: '正在删除…',
+        paperDeletedMsg: '已将「{title}」移入回收站：{path}',
         projectPickTitle: '将论文加入项目',
         projectPickHint: '勾选要加入的项目，或新建项目；同一篇论文可同时属于多个项目。',
         projectNewInline: '新建项目并加入',
@@ -882,7 +896,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
 .bib-gloss-meta { font-size:11px; color:var(--dsw-alias-label-tertiary); }
 .bib-gloss-list { max-height:46vh; overflow:auto; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; margin-bottom:12px; }
 .bib-btn.small.bib-on { border-color:var(--dsw-alias-state-business-primary); color:var(--dsw-alias-state-business-primary); background:var(--dsw-alias-interactive-bg-active); }
-.bib-btn.small.bib-danger { border-color:#ef4444; color:#dc2626; }
+    .bib-btn.bib-danger { border-color:#ef4444; color:#dc2626; }
 .bib-mini-select { border:1px solid var(--dsw-alias-border-l2); background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); border-radius:6px; padding:3px 6px; font-size:11px; font-family:inherit; }
 .bib-tree-sep { font-size:11px; font-weight:600; letter-spacing:.04em; color:var(--dsw-alias-label-tertiary); padding:12px 8px 4px; border-top:1px solid var(--dsw-alias-border-l1); margin-top:8px; }
 .bib-tree-sep.simple { border-top:0; margin-top:0; padding-top:8px; }
@@ -1621,7 +1635,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
     ]
     const WORTH_LABELS = { high: '高价值', medium: '中价值', low: '低优先' }
 
-    function PaperCard({ paper, onClassify, onAiClassify, onOpen, onNote, onLocate, onRead, onCite,
+    function PaperCard({ paper, onClassify, onAiClassify, onOpen, onNote, onLocate, onRead, onCite, onDelete,
       onToggleReading, inReading, onReadingStatus, onProjects, onRemoveProject, onWorthChange,
       onComments, commentCount, t }) {
       const [worthOpen, setWorthOpen] = useState(false)
@@ -1737,7 +1751,11 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
           h('button', {
             className: 'bib-btn small' + (paper.status === 'inbox' ? ' primary' : ''),
             onClick: stop(() => onClassify(paper)),
-          }, t('classify'))
+          }, t('classify')),
+          onDelete ? h('button', {
+            className: 'bib-btn small bib-danger', title: t('paperDeleteTitle'),
+            onClick: stop(() => onDelete(paper)),
+          }, t('paperDelete')) : null
         )
       )
     }
@@ -4135,6 +4153,9 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
       const [syncStatus, setSyncStatus] = useState(null)
       const [syncTargetId, setSyncTargetId] = useState('')
       const [confirmDelete, setConfirmDelete] = useState(null)
+      const [paperToDelete, setPaperToDelete] = useState(null)
+      const [paperDeleting, setPaperDeleting] = useState(false)
+      const [paperDeleteErr, setPaperDeleteErr] = useState('')
       const [readDesk, setReadDesk] = useState(null)
       const [readerDesk, setReaderDesk] = useState(() => readerBridge && readerBridge.current)
       const [readerOffset, setReaderOffset] = useState({ x: 0, y: 0 })
@@ -4165,7 +4186,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
         return readerBridge.subscribe(setReaderDesk)
       }, [readerBridge])
 
-      const load = useCallback(async () => {
+      const load = useCallback(async (opts = {}) => {
         setBusy(true)
         try {
           const [data, info, papers] = await Promise.all([
@@ -4181,7 +4202,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
             ;(data.tree || []).forEach((n) => { if (next[n.code] === undefined) next[n.code] = true })
             return next
           })
-          setNotice(null)
+          if (!(opts && opts.keepNotice)) setNotice(null)
         } catch (e) {
           setNotice({ type: 'error', text: e.message || String(e) })
         } finally { setBusy(false) }
@@ -4570,7 +4591,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
       const notify = (text, warn) => {
         setNotice(warn ? { type: 'error', text: text + '  ' + warn } : { type: 'ok', text })
         rpc('get_beta_info', {}).then(setBetaInfo).catch(() => {})
-        load()
+        load({ keepNotice: true })
       }
 
       const setReadingStatus = useCallback(async (paper, status) => {
@@ -4632,6 +4653,31 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
           notify(t('projectDeletedMsg', { name: pr.name }))
         } catch (e) { setNotice({ type: 'error', text: e.message || String(e) }) }
       }, [t])
+
+      const deletePaper = useCallback(async (paper) => {
+        if (!paper || paperDeleting) return
+        setPaperDeleting(true)
+        setPaperDeleteErr('')
+        try {
+          const out = await rpc('delete_paper', { uid: paper.uid }, 120000)
+          const info = (out && out.result) || out || {}
+          setPaperToDelete(null)
+          setPaperDeleting(false)
+          setSearchResults((prev) => (prev ? prev.filter((p) => p.uid !== paper.uid) : prev))
+          setTarget((cur) => (cur && cur.uid === paper.uid ? null : cur))
+          if (readDesk && readDesk.uid === paper.uid) setReadDesk(null)
+          if (readerBridge && readerBridge.current && readerBridge.current.uid === paper.uid) {
+            try { readerBridge.close() } catch { /* page view already closing */ }
+          }
+          notify(t('paperDeletedMsg', {
+            title: info.title || paper.title || paper.uid,
+            path: info.trash_dir || '90_archive/trash',
+          }))
+        } catch (e) {
+          setPaperDeleteErr((e && e.message) || String(e))
+          setPaperDeleting(false)
+        }
+      }, [paperDeleting, readDesk, readerBridge, t])
 
       const stats = (state && state.stats) || {}
       // 精读台作为论文库面板内的页面视图：侧栏「BioLit 论文库」保持选中灰框；
@@ -4908,6 +4954,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
                           onNote: (paper) => { setTarget(paper); setModal('note') },
                           onOpen: (paper) => { setTarget(paper); setModal('pdf') },
                           onCite: (paper) => { setTarget(paper); setModal('cite') },
+                          onDelete: (paper) => { setPaperDeleteErr(''); setPaperToDelete(paper) },
                           onComments: (syncStatus && (syncStatus.projects || []).some((p) => !p.invalid))
                             ? (paper) => { setTarget(paper); setModal('comments') } : null,
                           // beta.13: scope the badge to the open local project so
@@ -5045,6 +5092,33 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
             h('div', { className: 'bib-dialog-foot' },
               h('button', { type: 'button', className: 'bib-btn', onClick: () => setConfirmDelete(null) }, t('cancel')),
               h('button', { type: 'button', className: 'bib-btn primary', onClick: () => deleteProject(confirmDelete) }, t('projectDelete'))
+            )
+          )
+        ) : null,
+        paperToDelete ? h('div', {
+          className: 'bib-mask',
+          onClick: (e) => {
+            if (e.target === e.currentTarget && !paperDeleting) {
+              setPaperToDelete(null)
+              setPaperDeleteErr('')
+            }
+          },
+        },
+          h('div', { className: 'bib-dialog', onClick: (e) => e.stopPropagation(), style: { maxWidth: 560 } },
+            h('h3', null, t('paperDeleteTitle')),
+            h('p', { style: { fontWeight: 600, wordBreak: 'break-word' } }, t('paperDeleteConfirm', { title: paperToDelete.title || paperToDelete.uid })),
+            h('p', { className: 'bib-hint' }, t('paperDeleteDetail')),
+            h('p', { className: 'bib-hint' }, t('paperDeleteTrashHint')),
+            paperDeleteErr ? h('p', { className: 'bib-msg error' }, paperDeleteErr) : null,
+            h('div', { className: 'bib-dialog-foot' },
+              h('button', {
+                type: 'button', className: 'bib-btn', disabled: paperDeleting,
+                onClick: () => { setPaperToDelete(null); setPaperDeleteErr('') },
+              }, t('cancel')),
+              h('button', {
+                type: 'button', className: 'bib-btn bib-danger', disabled: paperDeleting,
+                onClick: () => deletePaper(paperToDelete),
+              }, paperDeleting ? t('paperDeleteBusy') : t('paperDelete'))
             )
           )
         ) : null,

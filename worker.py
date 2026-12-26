@@ -605,6 +605,14 @@ def update(args: dict[str, Any]) -> dict[str, Any]:
     return {"result": res, "state": get_state()}
 
 
+def delete_paper(args: dict[str, Any]) -> dict[str, Any]:
+    uid = str(args.get("uid") or "").strip()
+    if not uid:
+        raise ValueError("缺少论文编号 uid")
+    res = get_service().delete_paper(uid)
+    return {"result": res, "state": get_state()}
+
+
 def get_note(args: dict[str, Any]) -> dict[str, Any]:
     p = get_paper(args)["paper"]
     return {"uid": p["uid"], "note": p["note"], "title": p["title"]}
@@ -1652,6 +1660,7 @@ METHODS = {
     "add_category": add_category,
     "classify": classify,
     "update": update,
+    "delete_paper": delete_paper,
     "get_note": get_note,
     "save_note": save_note,
     "open_paper": open_paper,
