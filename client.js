@@ -498,6 +498,13 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       downloadingRuntime: 'Downloading runtime… please wait',
       runtimeDone: 'Runtime installed. Restart DSH to activate.',
       runtimeBanner: 'BioLit runtime components are not installed yet. PDF parsing and AI classification are unavailable.',
+      runtimeSourceLabel: 'Custom download source (optional)',
+      runtimeSourceHint: 'Leave blank to use the default GitHub Release. Mirrors are tried in order if the primary source fails; every file is checked against sha256.',
+      runtimeSourceUrl: 'Primary URL',
+      runtimeMirrors: 'Mirror URLs (one per line)',
+      runtimeSaveSource: 'Save source',
+      runtimeSourceSaved: 'Download source saved. {count} mirror(s) configured.',
+      runtimeSourceFail: 'Failed to save source: {error}',
       runtimeOpenSettings: 'Install runtime',
     })
 
@@ -556,6 +563,13 @@ const RPC_BASE = '/_dsh/dsh-bio-library'
       downloadingRuntime: '正在下载运行时，请稍候…',
       runtimeDone: '运行时组件已安装，重启 DSH 后生效。',
       runtimeBanner: 'BioLit 运行时组件尚未安装，暂无法解析 PDF 和进行 AI 归类。',
+      runtimeSourceLabel: '自定义下载源（可选）',
+      runtimeSourceHint: '留空使用默认 GitHub Release；主源失败时按顺序尝试镜像；每个源都会校验 sha256。',
+      runtimeSourceUrl: '主下载地址',
+      runtimeMirrors: '镜像地址（每行一个）',
+      runtimeSaveSource: '保存下载源',
+      runtimeSourceSaved: '下载源已保存，已配置 {count} 个镜像。',
+      runtimeSourceFail: '保存下载源失败：{error}',
       runtimeOpenSettings: '去安装运行时',
     })
 
@@ -3673,6 +3687,10 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
       const [runtimeInfo, setRuntimeInfo] = useState(null)
       const [runtimeDownloading, setRuntimeDownloading] = useState(false)
       const [runtimeErr, setRuntimeErr] = useState('')
+      const [sourceUrl, setSourceUrl] = useState('')
+      const [sourceMirrors, setSourceMirrors] = useState('')
+      const [sourceSaving, setSourceSaving] = useState(false)
+      const [sourceMsg, setSourceMsg] = useState('')
       const [apiKeyInput, setApiKeyInput] = useState('')
       const [clearKey, setClearKey] = useState(false)
       const [mode, setMode] = useState('off')
@@ -3705,6 +3723,9 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
         const rm = models.reading || {}
         setFastChoice(fm.provider && fm.model ? fm.provider + '\t' + fm.model : '')
         setReadingChoice(rm.provider && rm.model ? rm.provider + '\t' + rm.model : '')
+        const rs = s.runtimeSource || {}
+        setSourceUrl(rs.url || '')
+        setSourceMirrors((rs.mirrors || []).join('\n'))
       }
       const refreshStatus = useCallback(async () => {
         try {
@@ -3722,6 +3743,7 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
       }, [])
       const downloadRuntime = async () => {
         setRuntimeErr('')
+        setSourceMsg('')
         setRuntimeDownloading(true)
         try {
           await rpc('download_runtime', {}, 3600000)
@@ -3731,6 +3753,20 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
           setRuntimeErr(e.message || String(e))
         } finally {
           setRuntimeDownloading(false)
+        }
+      }
+      const saveRuntimeSource = async () => {
+        setSourceMsg('')
+        setSourceSaving(true)
+        try {
+          const mirrors = sourceMirrors.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean)
+          await rpc('set_settings', { runtimeSource: { url: sourceUrl.trim(), mirrors } }, 15000)
+          await refreshRuntime()
+          setSourceMsg(t('runtimeSourceSaved', { count: mirrors.length }))
+        } catch (e) {
+          setSourceMsg(t('runtimeSourceFail', { error: (e && e.message) || String(e) }))
+        } finally {
+          setSourceSaving(false)
         }
       }
       useEffect(() => {
@@ -3860,7 +3896,28 @@ button.bib-chip.active { background:var(--dsw-alias-interactive-bg-active); colo
                 onClick: downloadRuntime,
               }, runtimeDownloading ? t('downloadingRuntime') : t('downloadRuntime')),
               runtimeErr ? h('p', { className: 'bib-hint', style: { color: 'var(--dsw-alias-state-error-primary)' } }, runtimeErr) : null,
-              runtimeInfo.installedAt ? h('p', { className: 'bib-hint' }, t('runtimeDone')) : null
+              runtimeInfo.installedAt ? h('p', { className: 'bib-hint' }, t('runtimeDone')) : null,
+              h('div', { className: 'bib-field', style: { marginTop: 8 } },
+                h('label', null, t('runtimeSourceLabel')),
+                h('p', { className: 'bib-hint' }, t('runtimeSourceHint')),
+                h('input', {
+                  className: 'bib-input', type: 'url', placeholder: runtimeInfo.downloadUrl,
+                  value: sourceUrl, disabled: runtimeDownloading,
+                  onChange: (e) => setSourceUrl(e.target.value),
+                }),
+                h('textarea', {
+                  className: 'bib-input', rows: 2, placeholder: t('runtimeMirrors'),
+                  value: sourceMirrors, disabled: runtimeDownloading,
+                  style: { marginTop: 6, resize: 'vertical' },
+                  onChange: (e) => setSourceMirrors(e.target.value),
+                }),
+                h('button', {
+                  type: 'button', className: 'bib-btn small', style: { marginTop: 6 },
+                  disabled: sourceSaving || runtimeDownloading,
+                  onClick: saveRuntimeSource,
+                }, sourceSaving ? '…' : t('runtimeSaveSource')),
+                sourceMsg ? h('p', { className: 'bib-hint' }, sourceMsg) : null
+              )
             ) : null,
             h('div', { className: 'bib-field' },
               h('label', null, '界面主题'),

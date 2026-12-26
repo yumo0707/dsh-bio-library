@@ -95,7 +95,33 @@ function defaultSettings() {
       autoPull: true,
       links: {},
     },
+    runtimeSource: {
+      url: '',
+      mirrors: [],
+    },
   }
+}
+
+function normalizeHttpUrl(value) {
+  const s = String(value || '').trim()
+  if (!s) return ''
+  try {
+    const u = new URL(s)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? s : ''
+  } catch { return '' }
+}
+
+function normalizeRuntimeSource(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {}
+  const mirrors = Array.isArray(r.mirrors) ? r.mirrors : []
+  const seen = new Set()
+  const list = []
+  for (const item of mirrors) {
+    const u = normalizeHttpUrl(item)
+    if (u && !seen.has(u)) { seen.add(u); list.push(u) }
+    if (list.length >= 8) break
+  }
+  return { url: normalizeHttpUrl(r.url), mirrors: list }
 }
 
 function normalizeSettings(raw) {
@@ -126,6 +152,7 @@ function normalizeSettings(raw) {
       mirrorUrl: String(em.mirrorUrl || d.embedding.mirrorUrl).trim() || d.embedding.mirrorUrl,
     },
     sync: normalizeSync(r.sync || d.sync),
+    runtimeSource: normalizeRuntimeSource(r.runtimeSource),
   }
 }
 
@@ -635,6 +662,12 @@ export function apply(ctx, config = {}) {
     } else {
       merged.sync = normalizeSync(cur.sync)
     }
+    if (p.runtimeSource && typeof p.runtimeSource === 'object') {
+      merged.runtimeSource = normalizeRuntimeSource({
+        url: 'url' in p.runtimeSource ? p.runtimeSource.url : cur.runtimeSource.url,
+        mirrors: 'mirrors' in p.runtimeSource ? p.runtimeSource.mirrors : cur.runtimeSource.mirrors,
+      })
+    }
     const next = normalizeSettings(merged)
     try {
       atomicWriteJson(settingsPath(), next)
@@ -673,6 +706,10 @@ export function apply(ctx, config = {}) {
         userName: s.sync.userName,
         autoPull: s.sync.autoPull,
         linkCount: Object.keys(s.sync.links).length,
+      },
+      runtimeSource: {
+        url: s.runtimeSource.url,
+        mirrors: [...s.runtimeSource.mirrors],
       },
     }
   }
@@ -2673,12 +2710,44 @@ export function apply(ctx, config = {}) {
     } catch { /* ignore */ }
     return total
   }
+  function builtinRuntimeMirrors(primary) {
+    const out = []
+    const envMirrors = String(process.env.BIOLIT_RUNTIME_MIRRORS || '')
+      .split(/[,;\n]/).map((x) => normalizeHttpUrl(x))
+    for (const u of envMirrors) out.push(u)
+    if (/^https?:\/\/github\.com\//i.test(primary)) {
+      for (const prefix of ['https://ghfast.top/', 'https://ghproxy.net/']) {
+        out.push(prefix + primary)
+      }
+    }
+    return out
+  }
+
+  function runtimeSourceCandidates(args = {}) {
+    const saved = loadSettings().runtimeSource || { url: '', mirrors: [] }
+    const primary = normalizeHttpUrl(args.url) || normalizeHttpUrl(saved.url)
+      || normalizeHttpUrl(process.env.BIOLIT_RUNTIME_URL) || DEFAULT_RUNTIME_URL
+    const customMirrors = Array.isArray(args.mirrors) ? args.mirrors : saved.mirrors
+    const list = []
+    const seen = new Set()
+    const push = (u) => {
+      const n = normalizeHttpUrl(u)
+      if (n && !seen.has(n)) { seen.add(n); list.push(n) }
+    }
+    push(primary)
+    for (const m of customMirrors || []) push(m)
+    for (const m of builtinRuntimeMirrors(primary)) push(m)
+    return list
+  }
+
   function runtimeStatus() {
     const base = runtimeBaseDir()
     const py = resolvePython()
     const onnxPath = join(base, 'vendor', 'runtime-1.31.1', 'node_modules', '@huggingface', 'transformers', 'dist', 'transformers.node.mjs')
     let installedAt = ''
     try { installedAt = JSON.parse(readFileSync(join(base, '.installed.json'), 'utf8')).installedAt || '' } catch { /* ignore */ }
+    const saved = loadSettings().runtimeSource || { url: '', mirrors: [] }
+    const candidates = runtimeSourceCandidates()
     return {
       pythonReady: existsSync(py),
       pythonPath: py,
@@ -2686,7 +2755,10 @@ export function apply(ctx, config = {}) {
       installed: existsSync(join(base, 'runtime', 'python', 'python.exe')) || existsSync(bundledPython),
       installedAt,
       sizeBytes: dirSizeBytes(base),
-      downloadUrl: DEFAULT_RUNTIME_URL,
+      downloadUrl: candidates[0] || DEFAULT_RUNTIME_URL,
+      mirrorUrls: candidates.slice(1),
+      customUrl: saved.url,
+      customMirrors: [...(saved.mirrors || [])],
       sha256: DEFAULT_RUNTIME_SHA256,
     }
   }
@@ -2721,16 +2793,37 @@ export function apply(ctx, config = {}) {
       req.on('error', reject)
     })
   }
+  function shortSourceLabel(url) {
+    try { const u = new URL(url); return u.host + u.pathname.slice(-40) } catch { return String(url).slice(0, 60) }
+  }
+
   async function downloadRuntime(args = {}) {
-    const url = String(args.url || process.env.BIOLIT_RUNTIME_URL || DEFAULT_RUNTIME_URL).trim()
+    const candidates = runtimeSourceCandidates(args)
     const expectedSha = String(args.sha256 || process.env.BIOLIT_RUNTIME_SHA256 || DEFAULT_RUNTIME_SHA256).trim().toLowerCase()
     const base = runtimeBaseDir()
     mkdirSync(base, { recursive: true })
     const tmp = join(base, '.runtime-download.tgz')
+    const failures = []
     try {
-      const { bytes, sha256: got } = await downloadToFile(url, tmp)
-      if (expectedSha && got !== expectedSha) {
-        throw new Error(`运行时包 sha256 校验失败（期望 ${expectedSha.slice(0, 12)}…，实际 ${got.slice(0, 12)}…）`)
+      let bytes = 0
+      let got = ''
+      let usedUrl = ''
+      for (const url of candidates) {
+        try {
+          const r = await downloadToFile(url, tmp)
+          if (expectedSha && r.sha256 !== expectedSha) {
+            throw new Error(`sha256 校验失败（期望 ${expectedSha.slice(0, 12)}…，实际 ${r.sha256.slice(0, 12)}…）`)
+          }
+          bytes = r.bytes
+          got = r.sha256
+          usedUrl = url
+          break
+        } catch (err) {
+          failures.push(`${shortSourceLabel(url)}: ${(err && err.message) || String(err)}`)
+        }
+      }
+      if (!usedUrl) {
+        throw new Error('全部下载源均失败：' + failures.join('；').slice(0, 800))
       }
       const tarExe = process.platform === 'win32' && existsSync('C:\\Windows\\System32\\tar.exe')
         ? 'C:\\Windows\\System32\\tar.exe' : 'tar'
@@ -2741,9 +2834,11 @@ export function apply(ctx, config = {}) {
         p.on('error', fail)
         p.on('close', (code) => code === 0 ? ok() : fail(new Error('tar 解压失败，退出码 ' + code + '：' + errText.slice(0, 300))))
       })
-      writeFileSync(join(base, '.installed.json'), JSON.stringify({ installedAt: new Date().toISOString(), url, sha256: got, bytes }))
+      writeFileSync(join(base, '.installed.json'), JSON.stringify({
+        installedAt: new Date().toISOString(), url: usedUrl, sha256: got, bytes, failures,
+      }))
       setRuntimeDir(base)
-      return { ok: true, ...runtimeStatus(), bytes }
+      return { ok: true, ...runtimeStatus(), bytes, usedUrl, failures }
     } finally {
       try { rmSync(tmp, { force: true }) } catch { /* ignore */ }
     }
